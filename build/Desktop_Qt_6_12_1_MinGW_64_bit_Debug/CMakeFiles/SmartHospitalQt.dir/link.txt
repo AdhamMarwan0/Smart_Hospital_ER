@@ -1,0 +1,3 @@
+C:\Qt\Tools\CMake_64\bin\cmake.exe -E rm -f CMakeFiles\SmartHospitalQt.dir/objects.a
+C:\Qt\Tools\mingw1510_64\bin\ar.exe qc CMakeFiles\SmartHospitalQt.dir/objects.a @CMakeFiles\SmartHospitalQt.dir\objects1.rsp
+C:\Qt\Tools\mingw1510_64\bin\g++.exe -g -Wl,--whole-archive CMakeFiles\SmartHospitalQt.dir/objects.a -Wl,--no-whole-archive -o SmartHospitalQt.exe -Wl,--out-implib,libSmartHospitalQt.dll.a -Wl,--major-image-version,0,--minor-image-version,0 @CMakeFiles\SmartHospitalQt.dir\linkLibs.rsp

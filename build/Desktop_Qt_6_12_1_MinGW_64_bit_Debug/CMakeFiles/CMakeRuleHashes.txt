@@ -1,0 +1,3 @@
+# Hashes of file build rules.
+3080b732a38608b13f009cd101535639 CMakeFiles/SmartHospitalQt_autogen
+d594b29fcc2f713ddbb499a057e454f2 SmartHospitalQt_autogen/timestamp

@@ -1,0 +1,5 @@
+C:/Adham/Work/SmartHospitalQt/build/Desktop_Qt_6_12_1_MinGW_64_bit_Debug/CMakeFiles/SmartHospitalQt.dir
+C:/Adham/Work/SmartHospitalQt/build/Desktop_Qt_6_12_1_MinGW_64_bit_Debug/CMakeFiles/edit_cache.dir
+C:/Adham/Work/SmartHospitalQt/build/Desktop_Qt_6_12_1_MinGW_64_bit_Debug/CMakeFiles/rebuild_cache.dir
+C:/Adham/Work/SmartHospitalQt/build/Desktop_Qt_6_12_1_MinGW_64_bit_Debug/CMakeFiles/SmartHospitalQt_autogen_timestamp_deps.dir
+C:/Adham/Work/SmartHospitalQt/build/Desktop_Qt_6_12_1_MinGW_64_bit_Debug/CMakeFiles/SmartHospitalQt_autogen.dir
