@@ -1,0 +1,2085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Hospital ER Triage & Ward System — Plain-English Walkthrough</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['JetBrains Mono', 'monospace'],
+        }
+      }
+    }
+  }
+</script>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background-color: #0f172a;
+    color: #f8fafc;
+    overflow: hidden;
+    height: 100%;
+    width: 100%;
+  }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #0f172a; border-radius: 6px; }
+  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; }
+  ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(10px);
+    transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    overflow-y: auto;
+    padding: 1.25rem 1.75rem 1.5rem 1.75rem;
+  }
+  .slide.active {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+
+  .code-line {
+    display: flex;
+    line-height: 1.55;
+    padding: 0 0.75rem;
+    border-left: 2px solid transparent;
+  }
+  .code-line:hover {
+    background-color: rgba(56, 189, 248, 0.08);
+    border-left-color: #38bdf8;
+  }
+  .line-num {
+    user-select: none;
+    min-width: 2.8rem;
+    text-align: right;
+    padding-right: 1rem;
+    color: #475569;
+    font-size: 0.75rem;
+  }
+  .line-code {
+    white-space: pre;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    color: #e2e8f0;
+  }
+
+  .tok-kw { color: #38bdf8; font-weight: 600; }
+  .tok-type { color: #34d399; }
+  .tok-fn { color: #fbbf24; }
+  .tok-str { color: #f472b6; }
+  .tok-num { color: #c084fc; }
+  .tok-com { color: #64748b; font-style: italic; }
+  .tok-pp { color: #fb923c; }
+
+  @keyframes swapFlash {
+    0% { transform: scale(1.08); filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.85)); }
+    100% { transform: scale(1); filter: none; }
+  }
+  .swap-flash { animation: swapFlash 0.5s ease-out; }
+</style>
+</head>
+<body class="flex flex-col h-screen w-screen select-none bg-[#0f172a] text-[#f8fafc]">
+
+  <!-- TOP PROGRESS BAR -->
+  <div class="w-full h-1 bg-[#0f172a] shrink-0 z-40">
+    <div id="topProgressBar" class="h-full bg-gradient-to-r from-[#38bdf8] to-[#10b981] transition-all duration-300" style="width: 10%;"></div>
+  </div>
+
+  <!-- TOP COMMAND HEADER -->
+  <header class="flex items-center justify-between px-5 py-2.5 bg-[#1e293b]/95 border-b border-[#334155] shrink-0 z-30">
+    <div class="flex items-center gap-3 min-w-0">
+      <span class="inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-[#10b981] shadow-[0_0_8px_#10b981]"></span>
+      <span class="font-mono text-xs font-bold tracking-wider uppercase text-[#38bdf8] truncate">
+        SMART HOSPITAL ER // HOW IT WORKS
+      </span>
+      <span class="hidden md:inline text-[#475569]">|</span>
+      <span id="topSlideTitle" class="hidden md:inline text-xs font-semibold text-[#94a3b8] truncate">
+        01. The Big Picture
+      </span>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <span id="slideCounter" class="font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-[#0f172a] border border-[#334155] text-[#38bdf8]">
+        01 / 10
+      </span>
+      <button id="btnPrev" onclick="prevSlide()" title="Previous Slide (Left Arrow)"
+        class="px-3 py-1 rounded-lg bg-[#0f172a] hover:bg-[#334155] border border-[#334155] text-xs font-semibold text-[#f8fafc] transition cursor-pointer">
+        ← Prev
+      </button>
+      <button id="btnNext" onclick="nextSlide()" title="Next Slide (Right Arrow / Space)"
+        class="px-3 py-1 rounded-lg bg-[#0284c7] hover:bg-[#0ea5e9] border border-[#38bdf8] text-xs font-semibold text-white transition cursor-pointer">
+        Next →
+      </button>
+      <button onclick="toggleFullscreen()" title="Toggle Fullscreen (F)"
+        class="px-2.5 py-1 rounded-lg bg-[#0f172a] hover:bg-[#334155] border border-[#334155] text-xs font-mono text-[#94a3b8] hover:text-white transition cursor-pointer">
+        [F] Fullscreen
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN SLIDE VIEWPORT -->
+  <main id="deckContainer" class="relative flex-1 w-full overflow-hidden">
+
+    <!-- =====================================================================
+         SLIDE 1: THE BIG PICTURE
+    ====================================================================== -->
+    <section class="slide active" data-title="01. The Big Picture">
+      <div class="max-w-6xl mx-auto h-full flex flex-col justify-center gap-6 py-4">
+        <div class="inline-flex items-center gap-2 self-start px-3.5 py-1.5 rounded-full bg-[#0f3b53]/70 border border-[#0369a1] text-[#38bdf8] font-mono text-xs font-bold tracking-widest uppercase">
+          C++17 DATA STRUCTURES PROJECT // PLAIN-ENGLISH WALKTHROUGH
+        </div>
+
+        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight text-[#f8fafc]">
+          SMART HOSPITAL ER TRIAGE <br class="hidden sm:inline">
+          <span class="text-transparent bg-clip-text bg-gradient-to-r from-[#38bdf8] via-[#22d3ee] to-[#10b981]">
+            &amp; WARD SYSTEM
+          </span>
+        </h1>
+
+        <p class="text-base sm:text-xl text-[#cbd5e1] max-w-3xl leading-relaxed">
+          C++17 Data Structures Project — <span class="text-[#38bdf8] font-bold">How It Works Under the Hood</span>.
+          No built-in STL shortcuts (<code class="text-[#f87171]">vector</code>, <code class="text-[#f87171]">list</code>, or <code class="text-[#f87171]">priority_queue</code>)—we built every data structure from scratch with raw pointers.
+        </p>
+
+        <!-- 3 Simple Visual Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mt-2">
+          <div class="p-6 rounded-2xl bg-[#1e293b] border-2 border-[#38bdf8]/50 flex flex-col gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-[#38bdf8]/15 border border-[#38bdf8] flex items-center justify-center font-mono text-base font-extrabold text-[#38bdf8]">
+              01
+            </div>
+            <h3 class="text-lg font-extrabold text-white">Walk-In Triage</h3>
+            <p class="text-sm text-[#cbd5e1] leading-relaxed">
+              Patients check in with a name and a sickness level from <span class="text-[#86efac] font-bold">1</span> (mild cold) up to <span class="text-[#f87171] font-bold">5</span> (life-threatening emergency), and get an auto ID starting at <code class="text-[#38bdf8]">200</code>.
+            </p>
+          </div>
+
+          <div class="p-6 rounded-2xl bg-[#1e293b] border-2 border-[#f59e0b]/50 flex flex-col gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-[#f59e0b]/15 border border-[#f59e0b] flex items-center justify-center font-mono text-base font-extrabold text-[#fbbf24]">
+              02
+            </div>
+            <h3 class="text-lg font-extrabold text-white">Sickest Goes First</h3>
+            <p class="text-sm text-[#cbd5e1] leading-relaxed">
+              A custom <span class="text-[#fbbf24] font-bold">Min-Heap</span> acts like a VIP line that always puts the highest urgency patient at <code class="text-[#fbbf24]">#1</code>—and breaks ties by whoever arrived first.
+            </p>
+          </div>
+
+          <div class="p-6 rounded-2xl bg-[#1e293b] border-2 border-[#10b981]/50 flex flex-col gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-[#10b981]/15 border border-[#10b981] flex items-center justify-center font-mono text-base font-extrabold text-[#34d399]">
+              03
+            </div>
+            <h3 class="text-lg font-extrabold text-white">Full Audit Trail</h3>
+            <p class="text-sm text-[#cbd5e1] leading-relaxed">
+              A custom <span class="text-[#34d399] font-bold">Doubly Linked List</span> acts like a master receipt book, tracking every single patient in exact arrival order from check-in to discharge.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 2: WHAT PROBLEM IT SOLVES (AND OUR TRICK)
+    ====================================================================== -->
+    <section class="slide" data-title="02. What Problem It Solves (And Our Trick)">
+      <div class="max-w-6xl mx-auto flex flex-col gap-5 py-2">
+        <div>
+          <span class="font-mono text-xs font-bold uppercase tracking-wider text-[#38bdf8]">02 // WHY WE BUILT IT THIS WAY</span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white mt-1">What Problem It Solves (And Our Smart Pointer Trick)</h2>
+        </div>
+
+        <!-- 2 Problems Row -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="p-4 rounded-xl bg-[#1e293b] border border-[#ef4444]/50">
+            <div class="flex items-center gap-2 mb-1.5">
+              <span class="px-2 py-0.5 rounded bg-[#ef4444]/20 text-[#f87171] font-mono text-xs font-bold">PROBLEM 1</span>
+              <h3 class="text-base font-extrabold text-white">Normal Lines Fail</h3>
+            </div>
+            <p class="text-sm text-[#cbd5e1] leading-relaxed">
+              In a regular first-come-first-served line, someone having a heart attack (<span class="text-[#f87171] font-bold">Level 5</span>) gets stuck waiting behind 10 people with minor scrapes (<span class="text-[#86efac] font-bold">Level 1</span>).
+            </p>
+          </div>
+
+          <div class="p-4 rounded-xl bg-[#1e293b] border border-[#f59e0b]/50">
+            <div class="flex items-center gap-2 mb-1.5">
+              <span class="px-2 py-0.5 rounded bg-[#f59e0b]/20 text-[#fbbf24] font-mono text-xs font-bold">PROBLEM 2</span>
+              <h3 class="text-base font-extrabold text-white">VIP Lines Forget History</h3>
+            </div>
+            <p class="text-sm text-[#cbd5e1] leading-relaxed">
+              Once you pull a patient out of a priority queue into a room, they are <span class="text-white font-bold">gone</span> from the queue—so you lose the daily log and can't bump someone's urgency if they get worse while waiting.
+            </p>
+          </div>
+        </div>
+
+        <!-- Our Fix: SVG Visual Diagram of Shared Pointer -->
+        <div class="p-5 rounded-2xl bg-[#1e293b] border-2 border-[#38bdf8]/50 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="px-2.5 py-1 rounded-md bg-[#10b981]/20 border border-[#10b981] text-[#34d399] font-mono text-xs font-bold">
+              OUR FIX: TWO STRUCTURES, ONE PATIENT OBJECT
+            </span>
+            <span class="font-mono text-xs text-[#94a3b8]">Zero Duplicate Copies • Zero Memory Leaks</span>
+          </div>
+
+          <svg viewBox="0 0 820 195" class="w-full h-44 sm:h-48 bg-[#0f172a] rounded-xl border border-[#334155]">
+            <!-- Center: Single Patient Object on Heap -->
+            <rect x="275" y="18" width="270" height="68" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/>
+            <text x="410" y="42" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="12" font-weight="700">new Patient(201, "Sara", Lvl 4)</text>
+            <text x="410" y="61" text-anchor="middle" fill="#f8fafc" font-family="Inter" font-size="11" font-weight="600">Allocated ONCE in RAM (Address 0x7A40)</text>
+            <text x="410" y="77" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10">status: Waiting • roomNumber: 0</text>
+
+            <!-- Left Pointer Arrow -->
+            <path d="M 320 86 L 195 124" stroke="#f59e0b" stroke-width="2.5" fill="none" marker-end="url(#arrowAmber)"/>
+            <text x="205" y="102" fill="#fbbf24" font-family="JetBrains Mono" font-size="10" font-weight="700">Non-owning ptr</text>
+
+            <!-- Right Pointer Arrow -->
+            <path d="M 500 86 L 625 124" stroke="#10b981" stroke-width="2.5" fill="none" marker-end="url(#arrowGreen)"/>
+            <text x="530" y="102" fill="#34d399" font-family="JetBrains Mono" font-size="10" font-weight="700">Owning ptr (deletes)</text>
+
+            <!-- Left Box: CustomMinHeap -->
+            <rect x="35" y="126" width="320" height="54" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="2"/>
+            <text x="195" y="149" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono" font-size="12" font-weight="700">CustomMinHeap (VIP Triage Line)</text>
+            <text x="195" y="168" text-anchor="middle" fill="#cbd5e1" font-family="Inter" font-size="11">Sorts who gets treated next (Lvl 5 → Lvl 1)</text>
+
+            <!-- Right Box: CustomDoublyLinkedList -->
+            <rect x="465" y="126" width="320" height="54" rx="10" fill="#1e293b" stroke="#10b981" stroke-width="2"/>
+            <text x="625" y="149" text-anchor="middle" fill="#34d399" font-family="JetBrains Mono" font-size="12" font-weight="700">CustomDoublyLinkedList (Master Log)</text>
+            <text x="625" y="168" text-anchor="middle" fill="#cbd5e1" font-family="Inter" font-size="11">Keeps permanent log &amp; frees RAM on exit</text>
+
+            <defs>
+              <marker id="arrowAmber" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 Z" fill="#f59e0b"/>
+              </marker>
+              <marker id="arrowGreen" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 Z" fill="#10b981"/>
+              </marker>
+            </defs>
+          </svg>
+
+          <div class="px-4 py-2.5 rounded-xl bg-[#0f172a] border border-[#38bdf8]/40 text-center text-sm font-semibold text-[#e0f2fe]">
+            Takeaway: <span class="text-[#38bdf8] italic">"Change a patient's severity once, and both lists see it instantly with zero duplicate data."</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 3: THE 6 PROJECT FILES (JUST WHAT THEY DO)
+    ====================================================================== -->
+    <section class="slide" data-title="03. The 6 Project Files">
+      <div class="max-w-6xl mx-auto flex flex-col gap-5 py-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-mono text-xs font-bold uppercase tracking-wider text-[#38bdf8]">03 // PROJECT MAP</span>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-white mt-1">The 6 Project Files (Just What They Do)</h2>
+          </div>
+          <span class="px-3.5 py-1.5 rounded-xl bg-[#0284c7]/20 border border-[#38bdf8] font-mono text-xs font-bold text-[#38bdf8]">
+            Focus: Only HospitalEngine.h and HospitalEngine.cpp matter.
+          </span>
+        </div>
+
+        <!-- 2-Side Visual Split: Backend Brain vs Qt Screen -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Left Side: Backend Brain -->
+          <div class="p-5 rounded-2xl bg-[#1e293b] border-2 border-[#38bdf8]/60 flex flex-col gap-3.5">
+            <div class="flex items-center justify-between border-b border-[#334155] pb-2.5">
+              <span class="font-mono text-sm font-extrabold text-[#38bdf8]">SIDE A // THE BACKEND BRAIN (PURE C++17)</span>
+              <span class="px-2 py-0.5 rounded bg-[#38bdf8]/20 text-[#38bdf8] font-mono text-[11px] font-bold">CORE LOGIC</span>
+            </div>
+
+            <div class="p-4 rounded-xl bg-[#0f172a] border border-[#38bdf8]/40">
+              <div class="font-mono text-sm font-bold text-[#38bdf8] mb-1">1. HospitalEngine.h</div>
+              <p class="text-sm text-[#cbd5e1] leading-relaxed">
+                The blueprints (class &amp; struct definitions) for <code class="text-[#38bdf8]">Patient</code>, <code class="text-[#38bdf8]">Room</code>, <code class="text-[#38bdf8]">CustomMinHeap</code>, <code class="text-[#38bdf8]">CustomDoublyLinkedList</code>, and <code class="text-[#38bdf8]">HospitalEngine</code>.
+              </p>
+            </div>
+
+            <div class="p-4 rounded-xl bg-[#0f172a] border border-[#10b981]/40">
+              <div class="font-mono text-sm font-bold text-[#10b981] mb-1">2. HospitalEngine.cpp</div>
+              <p class="text-sm text-[#cbd5e1] leading-relaxed">
+                The actual C++ engine code where all sorting, searching, timers, and rules run.
+              </p>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-[#0f172a]/70 border border-[#334155] text-xs text-[#94a3b8]">
+              Zero Qt code lives inside these two files—they work completely on their own.
+            </div>
+          </div>
+
+          <!-- Right Side: Qt Screen & Build -->
+          <div class="p-5 rounded-2xl bg-[#1e293b] border border-[#334155] flex flex-col gap-3">
+            <div class="flex items-center justify-between border-b border-[#334155] pb-2.5">
+              <span class="font-mono text-sm font-extrabold text-[#94a3b8]">SIDE B // THE QT SCREEN &amp; BUILD</span>
+              <span class="px-2 py-0.5 rounded bg-[#334155] text-[#cbd5e1] font-mono text-[11px] font-bold">UI WRAPPER</span>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-sm font-bold text-white mb-0.5">3. MainWindow.h</div>
+              <p class="text-xs text-[#cbd5e1]">Blueprint for the desktop window layout and widgets.</p>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-sm font-bold text-white mb-0.5">4. MainWindow.cpp</div>
+              <p class="text-xs text-[#cbd5e1]">Draws the dark-mode UI, runs a <code class="text-[#38bdf8]">250ms</code> timer, and calls <code class="text-[#38bdf8]">HospitalEngine</code> functions.</p>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-sm font-bold text-white mb-0.5">5. main.cpp</div>
+              <p class="text-xs text-[#cbd5e1]">Entry point that launches the Qt app and opens <code class="text-[#38bdf8]">MainWindow</code>.</p>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-sm font-bold text-white mb-0.5">6. CMakeLists.txt</div>
+              <p class="text-xs text-[#cbd5e1]">Build file that tells CMake/MinGW to compile all 5 C++ files into one <code class="text-[#38bdf8]">.exe</code>.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 4: LIVE VISUALIZER 1 — THE VIP LINE (CustomMinHeap)
+    ====================================================================== -->
+    <section class="slide" data-title="04. Live Visualizer: The VIP Line (CustomMinHeap)">
+      <div class="max-w-6xl mx-auto flex flex-col gap-3.5 py-1">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-mono text-xs font-bold uppercase tracking-wider text-[#38bdf8]">04 // INTERACTIVE VISUALIZER #1</span>
+            <h2 class="text-2xl font-extrabold text-white">The VIP Line (<code class="text-[#38bdf8]">CustomMinHeap</code>)</h2>
+          </div>
+          <span class="font-mono text-xs text-[#94a3b8]">Click any circle in the tree to select it</span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <!-- Left Column: 3 Punchy Plain-English Rules -->
+          <div class="lg:col-span-4 flex flex-col gap-3">
+            <div class="p-4 rounded-xl bg-[#1e293b] border border-[#38bdf8]/50">
+              <div class="font-mono text-xs font-bold text-[#38bdf8] mb-1">1. PRIORITY FLIP (6 - level)</div>
+              <p class="text-xs text-[#cbd5e1] leading-relaxed">
+                A Min-Heap puts the <span class="text-white font-bold">smallest</span> number on top. Subtracting from 6 turns <span class="text-[#f87171] font-bold">Level 5 into 1</span> (top!) and <span class="text-[#86efac] font-bold">Level 1 into 5</span> (bottom!).
+              </p>
+            </div>
+
+            <div class="p-4 rounded-xl bg-[#1e293b] border border-[#f59e0b]/50">
+              <div class="font-mono text-xs font-bold text-[#fbbf24] mb-1">2. FAIR TIE-BREAKER</div>
+              <p class="text-xs text-[#cbd5e1] leading-relaxed">
+                If two patients have the exact same sickness level, the smaller <code class="text-[#fbbf24]">patientID</code> (whoever arrived earlier) goes first.
+              </p>
+            </div>
+
+            <div class="p-4 rounded-xl bg-[#1e293b] border border-[#10b981]/50">
+              <div class="font-mono text-xs font-bold text-[#34d399] mb-1">3. AUTO-RESIZE</div>
+              <p class="text-xs text-[#cbd5e1] leading-relaxed">
+                Starts with <code class="text-[#34d399]">16</code> slots in a dynamic array and automatically doubles (<code class="text-[#34d399]">16 → 32 → 64</code>) when full.
+              </p>
+            </div>
+          </div>
+
+          <!-- Right Column: Interactive Live Heap Simulator -->
+          <div class="lg:col-span-8 flex flex-col gap-3">
+            <!-- Controls -->
+            <div class="p-3 rounded-xl bg-[#1e293b] border border-[#334155] flex flex-wrap items-center gap-2">
+              <input id="heapNameInput" type="text" placeholder="Patient name..."
+                class="px-3 py-1.5 rounded-lg bg-[#0f172a] border border-[#334155] text-xs text-white focus:outline-none focus:border-[#38bdf8] w-36">
+              <select id="heapLevelSelect"
+                class="px-2.5 py-1.5 rounded-lg bg-[#0f172a] border border-[#334155] text-xs text-white focus:outline-none focus:border-[#38bdf8]">
+                <option value="5">Level 5 (key 1)</option>
+                <option value="4" selected>Level 4 (key 2)</option>
+                <option value="3">Level 3 (key 3)</option>
+                <option value="2">Level 2 (key 4)</option>
+                <option value="1">Level 1 (key 5)</option>
+              </select>
+              <button onclick="heapDemoInsert()"
+                class="px-3 py-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0ea5e9] text-xs font-bold text-white transition cursor-pointer">
+                + Insert
+              </button>
+              <button onclick="heapDemoExtract()"
+                class="px-3 py-1.5 rounded-lg bg-[#10b981] hover:bg-[#059669] text-xs font-bold text-[#022c22] transition cursor-pointer">
+                Extract Top (#1)
+              </button>
+              <button onclick="heapDemoEscalateSelected()"
+                class="px-3 py-1.5 rounded-lg bg-[#f59e0b] hover:bg-[#d97706] text-xs font-bold text-[#451a03] transition cursor-pointer">
+                Escalate Selected (+1 Lvl)
+              </button>
+              <button onclick="heapDemoReset()"
+                class="px-2.5 py-1.5 rounded-lg bg-[#0f172a] hover:bg-[#334155] border border-[#334155] text-xs text-[#94a3b8] transition cursor-pointer ml-auto">
+                Reset
+              </button>
+            </div>
+
+            <div id="heapStatusBanner" class="px-3 py-1.5 rounded-lg bg-[#0f172a] border border-[#38bdf8]/40 font-mono text-xs text-[#38bdf8]"></div>
+
+            <!-- SVG Binary Tree -->
+            <div class="p-3 rounded-xl bg-[#1e293b] border border-[#334155]">
+              <div class="flex items-center justify-between mb-1.5 font-mono text-[11px] text-[#94a3b8]">
+                <span>BINARY TREE (Index 0 is always #1 to be treated)</span>
+                <span id="heapCapLabel" class="text-[#38bdf8]">size: 4 / cap: 16</span>
+              </div>
+              <svg id="heapTreeSvg" viewBox="0 0 620 215" class="w-full h-48 bg-[#0f172a] rounded-lg border border-[#334155]"></svg>
+            </div>
+
+            <!-- Raw Array -->
+            <div class="p-3 rounded-xl bg-[#1e293b] border border-[#334155]">
+              <div class="font-mono text-[11px] font-bold text-[#94a3b8] mb-1.5">RAW ARRAY IN MEMORY (heapArray[0 .. n-1])</div>
+              <div id="heapArraySlots" class="grid grid-cols-4 sm:grid-cols-8 gap-1.5"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 5: LIVE VISUALIZER 2 — THE MASTER LOG (CustomDoublyLinkedList)
+    ====================================================================== -->
+    <section class="slide" data-title="05. Live Visualizer: The Master Log (DLL)">
+      <div class="max-w-6xl mx-auto flex flex-col gap-3.5 py-1">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-mono text-xs font-bold uppercase tracking-wider text-[#10b981]">05 // INTERACTIVE VISUALIZER #2</span>
+            <h2 class="text-2xl font-extrabold text-white">The Master Log (<code class="text-[#10b981]">CustomDoublyLinkedList</code>)</h2>
+          </div>
+          <span class="font-mono text-xs text-[#94a3b8]">Click any node box below to select it</span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <!-- Left Column: 3 Punchy Plain-English Rules -->
+          <div class="lg:col-span-4 flex flex-col gap-3">
+            <div class="p-4 rounded-xl bg-[#1e293b] border border-[#10b981]/50">
+              <div class="font-mono text-xs font-bold text-[#34d399] mb-1">1. TWO-WAY CHAIN</div>
+              <p class="text-xs text-[#cbd5e1] leading-relaxed">
+                Every <code class="text-[#34d399]">DLLNode</code> holds a <code class="text-[#34d399]">Patient*</code> plus <code class="text-[#34d399]">prev</code> and <code class="text-[#34d399]">next</code> pointers (<code class="text-[#38bdf8]">head</code> = first arrival, <code class="text-[#10b981]">tail</code> = newest arrival).
+              </p>
+            </div>
+
+            <div class="p-4 rounded-xl bg-[#1e293b] border border-[#38bdf8]/50">
+              <div class="font-mono text-xs font-bold text-[#38bdf8] mb-1">2. INSTANT APPEND (O(1))</div>
+              <p class="text-xs text-[#cbd5e1] leading-relaxed">
+                New patients snap right onto <code class="text-[#38bdf8]">tail</code> immediately without looping through the whole list.
+              </p>
+            </div>
+
+            <div class="p-4 rounded-xl bg-[#1e293b] border border-[#f59e0b]/50">
+              <div class="font-mono text-xs font-bold text-[#fbbf24] mb-1">3. MEMORY OWNER</div>
+              <p class="text-xs text-[#cbd5e1] leading-relaxed">
+                Owns every <code class="text-[#fbbf24]">Patient*</code> and deletes them all cleanly in <code class="text-[#fbbf24]">~CustomDoublyLinkedList()</code> when the app closes.
+              </p>
+            </div>
+          </div>
+
+          <!-- Right Column: Interactive Live DLL Simulator -->
+          <div class="lg:col-span-8 flex flex-col gap-3">
+            <!-- Controls -->
+            <div class="p-3 rounded-xl bg-[#1e293b] border border-[#334155] flex flex-wrap items-center gap-2">
+              <input id="dllNameInput" type="text" placeholder="Name..."
+                class="px-2.5 py-1.5 rounded-lg bg-[#0f172a] border border-[#334155] text-xs text-white focus:outline-none focus:border-[#10b981] w-28">
+              <select id="dllLevelSelect"
+                class="px-2 py-1.5 rounded-lg bg-[#0f172a] border border-[#334155] text-xs text-white focus:outline-none focus:border-[#10b981]">
+                <option value="1">Lvl 1</option>
+                <option value="2">Lvl 2</option>
+                <option value="3" selected>Lvl 3</option>
+                <option value="4">Lvl 4</option>
+                <option value="5">Lvl 5</option>
+              </select>
+              <button onclick="dllDemoAppend()"
+                class="px-3 py-1.5 rounded-lg bg-[#10b981] hover:bg-[#059669] text-xs font-bold text-[#022c22] transition cursor-pointer">
+                + Append
+              </button>
+
+              <input id="dllSearchInput" type="text" placeholder="Search ID/Name..."
+                class="px-2.5 py-1.5 rounded-lg bg-[#0f172a] border border-[#334155] text-xs text-white focus:outline-none focus:border-[#38bdf8] w-32">
+              <button onclick="dllDemoSearch()"
+                class="px-2.5 py-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0ea5e9] text-xs font-bold text-white transition cursor-pointer">
+                Search
+              </button>
+              <button onclick="dllDemoEscalateSelected()"
+                class="px-2.5 py-1.5 rounded-lg bg-[#f59e0b] hover:bg-[#d97706] text-xs font-bold text-[#451a03] transition cursor-pointer">
+                Escalate (+1 Lvl)
+              </button>
+              <button onclick="dllDemoRemoveSelected()"
+                class="px-2.5 py-1.5 rounded-lg bg-[#ef4444] hover:bg-[#dc2626] text-xs font-bold text-white transition cursor-pointer">
+                Remove Node
+              </button>
+              <button onclick="dllDemoReset()"
+                class="px-2.5 py-1.5 rounded-lg bg-[#0f172a] hover:bg-[#334155] border border-[#334155] text-xs text-[#94a3b8] transition cursor-pointer ml-auto">
+                Reset
+              </button>
+            </div>
+
+            <div id="dllStatusBanner" class="px-3 py-1.5 rounded-lg bg-[#0f172a] border border-[#10b981]/40 font-mono text-xs text-[#34d399]"></div>
+
+            <!-- Horizontal Node Chain -->
+            <div class="p-4 rounded-xl bg-[#1e293b] border border-[#334155] flex flex-col gap-2.5">
+              <div class="flex items-center justify-between font-mono text-xs">
+                <span class="px-2 py-0.5 rounded bg-[#38bdf8]/20 text-[#38bdf8] font-bold">HEAD (First Arrival)</span>
+                <span id="dllCountBadge" class="text-[#94a3b8]">count: 4</span>
+                <span class="px-2 py-0.5 rounded bg-[#10b981]/20 text-[#34d399] font-bold">TAIL (Newest Arrival)</span>
+              </div>
+
+              <div id="dllChainContainer" class="flex items-center gap-2 overflow-x-auto py-4 px-2 bg-[#0f172a] rounded-xl border border-[#334155] min-h-[195px]">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 6: LIVE VISUALIZER 3 — THE 10-ROOM WARD (Room[10])
+    ====================================================================== -->
+    <section class="slide" data-title="06. Live Visualizer: The 10-Room Ward">
+      <div class="max-w-6xl mx-auto flex flex-col gap-3.5 py-1">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-mono text-xs font-bold uppercase tracking-wider text-[#f59e0b]">06 // INTERACTIVE VISUALIZER #3</span>
+            <h2 class="text-2xl font-extrabold text-white">The 10-Room Ward (<code class="text-[#f59e0b]">Room[10]</code>)</h2>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="wardTimerToggle" onclick="toggleWardAutoTimer()"
+              class="px-3.5 py-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0ea5e9] text-xs font-bold text-white transition cursor-pointer">
+              ▶ Auto-Run Timer (250ms)
+            </button>
+            <button onclick="wardResetSandbox()"
+              class="px-3 py-1.5 rounded-lg bg-[#1e293b] hover:bg-[#334155] border border-[#334155] text-xs font-semibold text-[#94a3b8] transition cursor-pointer">
+              Reset Ward
+            </button>
+          </div>
+        </div>
+
+        <!-- Top Plain-English Rules Bar -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="p-3.5 rounded-xl bg-[#1e293b] border border-[#334155]">
+            <div class="font-mono text-xs font-bold text-[#38bdf8] mb-1">1. MANUAL DISPATCH</div>
+            <p class="text-xs text-[#cbd5e1] leading-relaxed">
+              Rooms never grab patients automatically—you click <span class="text-[#10b981] font-bold">Assign Next</span> on a Green room to pull <code class="text-[#38bdf8]">#1</code> from the heap.
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-[#1e293b] border border-[#334155]">
+            <div class="font-mono text-xs font-bold text-[#fbbf24] mb-1">2. THREE ROOM STATES</div>
+            <p class="text-xs text-[#cbd5e1] leading-relaxed">
+              <span class="text-[#10b981] font-bold">GREEN (Free)</span> → <span class="text-[#f87171] font-bold">RED (Busy, 25% steps)</span> → <span class="text-[#fbbf24] font-bold">YELLOW (Ready at 100%)</span> → <span class="text-[#10b981] font-bold">GREEN (Discharge)</span>.
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-[#1e293b] border border-[#334155]">
+            <div class="font-mono text-xs font-bold text-[#34d399] mb-1">3. TREATMENT DURATIONS</div>
+            <p class="text-xs font-mono text-[#cbd5e1] leading-relaxed">
+              Lvl 1: <span class="text-white font-bold">5s</span> | Lvl 2: <span class="text-white font-bold">8s</span> | Lvl 3: <span class="text-white font-bold">12s</span><br>
+              Lvl 4: <span class="text-white font-bold">16s</span> | Lvl 5: <span class="text-white font-bold">20s</span>
+            </p>
+          </div>
+        </div>
+
+        <!-- Bottom: Mini Priority Queue Strip on Left + 5 Interactive Room Cards on Right -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          <!-- Mini Priority Queue Strip -->
+          <div class="lg:col-span-3 p-3.5 rounded-xl bg-[#1e293b] border border-[#38bdf8]/40 flex flex-col gap-2">
+            <div class="font-mono text-xs font-bold text-[#38bdf8]">PRIORITY QUEUE (#1 TOP)</div>
+            <div id="wardQueueBadges" class="flex flex-col gap-1.5 flex-1"></div>
+          </div>
+
+          <!-- 5 Interactive Room Cards -->
+          <div id="wardCardsGrid" class="lg:col-span-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5"></div>
+        </div>
+
+        <div id="wardStatusBanner" class="px-3.5 py-2 rounded-lg bg-[#0f172a] border border-[#f59e0b]/40 font-mono text-xs text-[#fbbf24]"></div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 7: SPEED CHEAT SHEET (BIG-O MADE SIMPLE)
+    ====================================================================== -->
+    <section class="slide" data-title="07. Speed Cheat Sheet (Big-O Made Simple)">
+      <div class="max-w-6xl mx-auto flex flex-col gap-5 py-2">
+        <div>
+          <span class="font-mono text-xs font-bold uppercase tracking-wider text-[#38bdf8]">07 // SPEED CHEAT SHEET</span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white mt-1">Speed Cheat Sheet (Big-O Made Simple)</h2>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl bg-[#1e293b] border border-[#334155]">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-[#334155] bg-[#0f172a]/80 font-mono text-xs text-[#38bdf8]">
+                <th class="py-3 px-4">Operation</th>
+                <th class="py-3 px-4">Time Speed</th>
+                <th class="py-3 px-4">Memory</th>
+                <th class="py-3 px-4">Plain-English Reason</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[#334155] text-xs sm:text-sm">
+              <tr class="hover:bg-[#263348]/60">
+                <td class="py-2.5 px-4 font-mono font-bold text-[#38bdf8]">CustomMinHeap::insert</td>
+                <td class="py-2.5 px-4 font-mono text-[#10b981] font-bold">O(log n)</td>
+                <td class="py-2.5 px-4 font-mono text-[#94a3b8]">O(1)</td>
+                <td class="py-2.5 px-4 text-[#cbd5e1]">Puts the new patient at the end of the array and bubbles them up only along one tree branch.</td>
+              </tr>
+              <tr class="hover:bg-[#263348]/60">
+                <td class="py-2.5 px-4 font-mono font-bold text-[#38bdf8]">CustomMinHeap::extractTop</td>
+                <td class="py-2.5 px-4 font-mono text-[#10b981] font-bold">O(log n)</td>
+                <td class="py-2.5 px-4 font-mono text-[#94a3b8]">O(1)</td>
+                <td class="py-2.5 px-4 text-[#cbd5e1]">Grabs <code class="text-[#38bdf8]">#1</code> at index 0, puts the last item at the root, and sifts it down one branch.</td>
+              </tr>
+              <tr class="hover:bg-[#263348]/60">
+                <td class="py-2.5 px-4 font-mono font-bold text-[#38bdf8]">CustomMinHeap::peek</td>
+                <td class="py-2.5 px-4 font-mono text-[#10b981] font-bold">O(1)</td>
+                <td class="py-2.5 px-4 font-mono text-[#94a3b8]">O(1)</td>
+                <td class="py-2.5 px-4 text-[#cbd5e1]">Instant peek at <code class="text-[#38bdf8]">heapArray[0]</code> without changing anything.</td>
+              </tr>
+              <tr class="hover:bg-[#263348]/60">
+                <td class="py-2.5 px-4 font-mono font-bold text-[#38bdf8]">CustomMinHeap::escalatePatient</td>
+                <td class="py-2.5 px-4 font-mono text-[#fbbf24] font-bold">O(n)</td>
+                <td class="py-2.5 px-4 font-mono text-[#94a3b8]">O(1)</td>
+                <td class="py-2.5 px-4 text-[#cbd5e1]">Scans the array to find the patient's ID (<code class="text-[#fbbf24]">O(n)</code>), then bubbles them up (<code class="text-[#10b981]">O(log n)</code>).</td>
+              </tr>
+              <tr class="hover:bg-[#263348]/60">
+                <td class="py-2.5 px-4 font-mono font-bold text-[#38bdf8]">CustomMinHeap::getSortedSnapshot</td>
+                <td class="py-2.5 px-4 font-mono text-[#fbbf24] font-bold">O(n log n)</td>
+                <td class="py-2.5 px-4 font-mono text-[#fbbf24]">O(n)</td>
+                <td class="py-2.5 px-4 text-[#cbd5e1]">Copies pointers into a temporary heap and pops them in sorted order so the UI never wrecks the live queue.</td>
+              </tr>
+              <tr class="hover:bg-[#263348]/60">
+                <td class="py-2.5 px-4 font-mono font-bold text-[#10b981]">CustomDoublyLinkedList::append</td>
+                <td class="py-2.5 px-4 font-mono text-[#10b981] font-bold">O(1)</td>
+                <td class="py-2.5 px-4 font-mono text-[#94a3b8]">O(1)</td>
+                <td class="py-2.5 px-4 text-[#cbd5e1]">Uses a direct <code class="text-[#10b981]">tail</code> pointer to snap new arrivals onto the end in one step.</td>
+              </tr>
+              <tr class="hover:bg-[#263348]/60">
+                <td class="py-2.5 px-4 font-mono font-bold text-[#10b981]">findByID / findByName</td>
+                <td class="py-2.5 px-4 font-mono text-[#fbbf24] font-bold">O(n)</td>
+                <td class="py-2.5 px-4 font-mono text-[#94a3b8]">O(1)</td>
+                <td class="py-2.5 px-4 text-[#cbd5e1]">Walks through the list one node at a time from <code class="text-[#10b981]">head</code> to <code class="text-[#10b981]">tail</code>.</td>
+              </tr>
+              <tr class="hover:bg-[#263348]/60">
+                <td class="py-2.5 px-4 font-mono font-bold text-[#10b981]">CustomDoublyLinkedList::removeByID</td>
+                <td class="py-2.5 px-4 font-mono text-[#fbbf24] font-bold">O(n) / O(1) unlink</td>
+                <td class="py-2.5 px-4 font-mono text-[#94a3b8]">O(1)</td>
+                <td class="py-2.5 px-4 text-[#cbd5e1]">Finds the node (<code class="text-[#fbbf24]">O(n)</code>), then connects its left and right neighbors directly (<code class="text-[#10b981]">O(1)</code>).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Bottom 2 Quick-Answer Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="p-4 rounded-xl bg-[#1e293b] border-2 border-[#38bdf8]/50">
+            <div class="font-mono text-xs font-bold text-[#38bdf8] mb-1">Q: "Why Min-Heap for highest severity?"</div>
+            <p class="text-sm text-white font-semibold">
+              <code class="text-[#38bdf8]">6 - level</code> flips <span class="text-[#f87171]">5</span> into <span class="text-[#38bdf8]">1</span> (the smallest key, which sits right at the top of a Min-Heap).
+            </p>
+          </div>
+          <div class="p-4 rounded-xl bg-[#1e293b] border-2 border-[#10b981]/50">
+            <div class="font-mono text-xs font-bold text-[#34d399] mb-1">Q: "Why Doubly Linked instead of Singly Linked?"</div>
+            <p class="text-sm text-white font-semibold">
+              <code class="text-[#34d399]">tail</code> gives <code class="text-[#34d399]">O(1)</code> append, and <code class="text-[#34d399]">prev</code> gives <code class="text-[#34d399]">O(1)</code> node unlinking once found.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 8: FULL BACKEND CODE (1/3) — HospitalEngine.h
+    ====================================================================== -->
+    <section class="slide" data-title="08. Full Backend Code (1/3): HospitalEngine.h">
+      <div class="max-w-7xl mx-auto h-full flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div>
+            <span class="font-mono text-xs font-bold uppercase tracking-wider text-[#38bdf8]">08 // FULL BACKEND CODE (1 OF 3)</span>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-white">HospitalEngine.h — All Blueprints &amp; Structs</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="jumpCodeLine('codeHeaderBox', 20)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#38bdf8] cursor-pointer">Patient</button>
+            <button onclick="jumpCodeLine('codeHeaderBox', 49)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#38bdf8] cursor-pointer">String Helpers</button>
+            <button onclick="jumpCodeLine('codeHeaderBox', 63)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#38bdf8] cursor-pointer">CustomMinHeap</button>
+            <button onclick="jumpCodeLine('codeHeaderBox', 93)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#10b981] cursor-pointer">DLL</button>
+            <button onclick="jumpCodeLine('codeHeaderBox', 121)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#f59e0b] cursor-pointer">Room</button>
+            <button onclick="jumpCodeLine('codeHeaderBox', 149)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#c084fc] cursor-pointer">HospitalEngine</button>
+            <button onclick="copyRawCode('header', this)" class="px-3 py-1 rounded-lg bg-[#0284c7] hover:bg-[#0ea5e9] font-mono text-xs font-bold text-white cursor-pointer">
+              Copy Code
+            </button>
+          </div>
+        </div>
+
+        <!-- Plain-English Summary Banner -->
+        <div class="px-4 py-2 rounded-xl bg-[#1e293b] border border-[#38bdf8]/40 text-xs sm:text-sm text-[#e0f2fe] shrink-0">
+          <span class="font-bold text-[#38bdf8]">What this file does:</span> Sets up all the data blueprints (<code class="text-[#38bdf8]">Patient</code>, <code class="text-[#38bdf8]">CustomMinHeap</code>, <code class="text-[#10b981]">CustomDoublyLinkedList</code>, <code class="text-[#f59e0b]">Room</code>, and <code class="text-[#c084fc]">HospitalEngine</code>) so the rest of the program knows what functions exist.
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0">
+          <div id="codeHeaderBox" class="lg:col-span-8 rounded-xl bg-[#090d16] border border-[#334155] overflow-y-auto py-2"></div>
+
+          <div class="lg:col-span-4 rounded-xl bg-[#1e293b] border border-[#334155] p-4 overflow-y-auto flex flex-col gap-3">
+            <div class="font-mono text-xs font-bold text-[#38bdf8] uppercase">Quick Notes</div>
+
+            <div class="p-3 rounded-lg bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-xs font-bold text-[#fbbf24]">Patient Struct (Lines 20–46)</div>
+              <p class="text-xs text-[#cbd5e1] mt-1 leading-relaxed">
+                Holds ID, name, severity (1–5), treatment seconds (<code class="text-[#10b981]">5/8/12/16/20</code>), and current status. <code class="text-[#38bdf8]">priorityKeyForLevel()</code> does <code class="text-[#38bdf8]">6 - level</code>.
+              </p>
+            </div>
+
+            <div class="p-3 rounded-lg bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-xs font-bold text-[#38bdf8]">CustomMinHeap (Lines 63–90)</div>
+              <p class="text-xs text-[#cbd5e1] mt-1 leading-relaxed">
+                Uses a raw pointer array (<code class="text-[#38bdf8]">Patient** heapArray</code>) with <code class="text-[#38bdf8]">heapifyUp</code> and <code class="text-[#38bdf8]">heapifyDown</code>. Copy constructors are disabled (<code class="text-[#f87171]">= delete</code>) for safety.
+              </p>
+            </div>
+
+            <div class="p-3 rounded-lg bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-xs font-bold text-[#10b981]">CustomDoublyLinkedList (Lines 93–118)</div>
+              <p class="text-xs text-[#cbd5e1] mt-1 leading-relaxed">
+                Each <code class="text-[#10b981]">DLLNode</code> points forward (<code class="text-[#10b981]">next</code>) and backward (<code class="text-[#10b981]">prev</code>). Tracks both <code class="text-[#10b981]">head</code> and <code class="text-[#10b981]">tail</code>.
+              </p>
+            </div>
+
+            <div class="p-3 rounded-lg bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-xs font-bold text-[#c084fc]">HospitalEngine (Lines 149–188)</div>
+              <p class="text-xs text-[#cbd5e1] mt-1 leading-relaxed">
+                The main controller holding the heap, linked list, and 10 rooms inside <code class="text-[#c084fc]">private:</code> so outside code uses clean public functions.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 9: FULL BACKEND CODE (2/3) — Heap & Linked List
+    ====================================================================== -->
+    <section class="slide" data-title="09. Full Backend Code (2/3): Heap & Linked List">
+      <div class="max-w-7xl mx-auto h-full flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div>
+            <span class="font-mono text-xs font-bold uppercase tracking-wider text-[#10b981]">09 // FULL BACKEND CODE (2 OF 3)</span>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-white">HospitalEngine.cpp — Heap &amp; Linked List Logic (Lines 1–186)</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="jumpCodeLine('codeCppPart1Box', 8)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#38bdf8] cursor-pointer">CustomMinHeap</button>
+            <button onclick="jumpCodeLine('codeCppPart1Box', 35)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#38bdf8] cursor-pointer">heapifyUp/Down</button>
+            <button onclick="jumpCodeLine('codeCppPart1Box', 85)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#fbbf24] cursor-pointer">escalate &amp; snapshot</button>
+            <button onclick="jumpCodeLine('codeCppPart1Box', 134)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#10b981] cursor-pointer">CustomDoublyLinkedList</button>
+            <button onclick="copyRawCode('cpp1', this)" class="px-3 py-1 rounded-lg bg-[#10b981] hover:bg-[#059669] font-mono text-xs font-bold text-[#022c22] cursor-pointer">
+              Copy Code
+            </button>
+          </div>
+        </div>
+
+        <!-- Plain-English Summary Banner -->
+        <div class="px-4 py-2 rounded-xl bg-[#1e293b] border border-[#10b981]/40 text-xs sm:text-sm text-[#ecfdf5] shrink-0">
+          <span class="font-bold text-[#34d399]">What this file does:</span> Implements how the VIP line bubbles urgent patients to the top (<code class="text-[#38bdf8]">heapifyUp</code>/<code class="text-[#38bdf8]">heapifyDown</code>) and how the master receipt book links and deletes nodes (<code class="text-[#10b981]">append</code>/<code class="text-[#10b981]">removeByID</code>).
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0">
+          <div id="codeCppPart1Box" class="lg:col-span-8 rounded-xl bg-[#090d16] border border-[#334155] overflow-y-auto py-2"></div>
+
+          <div class="lg:col-span-4 rounded-xl bg-[#1e293b] border border-[#334155] p-4 overflow-y-auto flex flex-col gap-3">
+            <div class="font-mono text-xs font-bold text-[#10b981] uppercase">Quick Notes</div>
+
+            <div class="p-3 rounded-lg bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-xs font-bold text-[#38bdf8]">hasHigherPriority (Lines 18–25)</div>
+              <p class="text-xs text-[#cbd5e1] mt-1 leading-relaxed">
+                Decides who wins between two patients. Same level? Smaller <code class="text-[#38bdf8]">patientID</code> wins. Different level? Smaller <code class="text-[#38bdf8]">6 - level</code> key wins.
+              </p>
+            </div>
+
+            <div class="p-3 rounded-lg bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-xs font-bold text-[#fbbf24]">getSortedSnapshot (Lines 122–130)</div>
+              <p class="text-xs text-[#cbd5e1] mt-1 leading-relaxed">
+                Makes a temporary copy of the pointers and pops them in order so the screen can show the sorted list without emptying the real queue.
+              </p>
+            </div>
+
+            <div class="p-3 rounded-lg bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-xs font-bold text-[#10b981]">~CustomDoublyLinkedList (Lines 137–146)</div>
+              <p class="text-xs text-[#cbd5e1] mt-1 leading-relaxed">
+                Loops from <code class="text-[#10b981]">head</code> to <code class="text-[#10b981]">tail</code> and deletes every <code class="text-[#10b981]">Patient*</code> and every <code class="text-[#10b981]">DLLNode</code> so zero RAM is leaked.
+              </p>
+            </div>
+
+            <div class="p-3 rounded-lg bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-xs font-bold text-[#f87171]">removeByID (Lines 168–180)</div>
+              <p class="text-xs text-[#cbd5e1] mt-1 leading-relaxed">
+                Stitches the left neighbor (<code class="text-[#10b981]">prev</code>) and right neighbor (<code class="text-[#10b981]">next</code>) back together before deleting the node.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SLIDE 10: FULL BACKEND CODE (3/3) — Room & Engine
+    ====================================================================== -->
+    <section class="slide" data-title="10. Full Backend Code (3/3): Room & Engine">
+      <div class="max-w-7xl mx-auto h-full flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div>
+            <span class="font-mono text-xs font-bold uppercase tracking-wider text-[#f59e0b]">10 // FULL BACKEND CODE (3 OF 3)</span>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-white">HospitalEngine.cpp — Room &amp; Engine Controller (Lines 188–308)</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="jumpCodeLine('codeCppPart2Box', 188)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#f59e0b] cursor-pointer">Room State Machine</button>
+            <button onclick="jumpCodeLine('codeCppPart2Box', 210)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#f59e0b] cursor-pointer">Room::advance</button>
+            <button onclick="jumpCodeLine('codeCppPart2Box', 240)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#38bdf8] cursor-pointer">HospitalEngine::addPatient</button>
+            <button onclick="jumpCodeLine('codeCppPart2Box', 250)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#10b981] cursor-pointer">assign &amp; discharge</button>
+            <button onclick="jumpCodeLine('codeCppPart2Box', 278)" class="px-2.5 py-1 rounded bg-[#1e293b] hover:bg-[#334155] border border-[#334155] font-mono text-[11px] text-[#c084fc] cursor-pointer">escalate &amp; search</button>
+            <button onclick="copyRawCode('fullCpp', this)" class="px-3 py-1 rounded-lg bg-[#f59e0b] hover:bg-[#d97706] font-mono text-xs font-bold text-[#451a03] cursor-pointer">
+              Copy Code
+            </button>
+          </div>
+        </div>
+
+        <!-- Plain-English Summary Banner -->
+        <div class="px-4 py-2 rounded-xl bg-[#1e293b] border border-[#f59e0b]/40 text-xs sm:text-sm text-[#fef3c7] shrink-0">
+          <span class="font-bold text-[#fbbf24]">What this file does:</span> Controls the 10 rooms stepping in <code class="text-[#10b981]">25%</code> progress chunks and connects everything together inside <code class="text-[#38bdf8]">HospitalEngine</code> (adding patients, assigning rooms, discharging, and escalating).
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0">
+          <div id="codeCppPart2Box" class="lg:col-span-8 rounded-xl bg-[#090d16] border border-[#334155] overflow-y-auto py-2"></div>
+
+          <div class="lg:col-span-4 rounded-xl bg-[#1e293b] border border-[#334155] p-4 overflow-y-auto flex flex-col gap-3">
+            <div class="font-mono text-xs font-bold text-[#f59e0b] uppercase">Quick Notes</div>
+
+            <div class="p-3 rounded-lg bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-xs font-bold text-[#f59e0b]">Room::advance (Lines 210–218)</div>
+              <p class="text-xs text-[#cbd5e1] mt-1 leading-relaxed">
+                Divides total treatment time by <code class="text-[#f59e0b]">4.0</code> so every quarter of treatment bumps the room bar by <code class="text-[#10b981]">25%</code> (<code class="text-white">0 → 25 → 50 → 75 → 100</code>).
+              </p>
+            </div>
+
+            <div class="p-3 rounded-lg bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-xs font-bold text-[#38bdf8]">addPatient (Lines 240–248)</div>
+              <p class="text-xs text-[#cbd5e1] mt-1 leading-relaxed">
+                Creates <code class="text-[#38bdf8]">new Patient</code> once, hands ownership to <code class="text-[#10b981]">log.append(p)</code>, and adds a reference to <code class="text-[#38bdf8]">queue.insert(p)</code>.
+              </p>
+            </div>
+
+            <div class="p-3 rounded-lg bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-xs font-bold text-[#10b981]">assignNextToRoom (Lines 250–261)</div>
+              <p class="text-xs text-[#cbd5e1] mt-1 leading-relaxed">
+                Checks that the room is <code class="text-[#10b981]">Free</code> and people are waiting, pops <code class="text-[#38bdf8]">#1</code> via <code class="text-[#38bdf8]">queue.extractTop()</code>, and puts them in that room.
+              </p>
+            </div>
+
+            <div class="p-3 rounded-lg bg-[#0f172a] border border-[#334155]">
+              <div class="font-mono text-xs font-bold text-[#c084fc]">escalatePatient (Lines 278–289)</div>
+              <p class="text-xs text-[#cbd5e1] mt-1 leading-relaxed">
+                Checks that the patient is still <code class="text-[#38bdf8]">Waiting</code> and below Level 5, then calls <code class="text-[#38bdf8]">queue.escalatePatient()</code>—both lists update immediately!
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- BOTTOM CLICKABLE SLIDE DOCK -->
+  <footer class="px-4 py-2 bg-[#1e293b]/95 border-t border-[#334155] flex items-center gap-1.5 overflow-x-auto shrink-0 z-30">
+    <div id="slideNavPills" class="flex items-center gap-1.5 mx-auto"></div>
+  </footer>
+
+<script>
+/* ============================================================================
+   1. EXACT BACKEND C++17 SOURCE CODE (100% UNABRIDGED)
+============================================================================ */
+const CODE_HEADER = `#pragma once
+
+// Smart Hospital ER Triage & Ward Management System - Backend Core (single file)
+// Pure C++17. Build: Visual Studio 2022 -> Console App -> paste into main.cpp -> Ctrl+F5
+#include <string>
+#include <cctype>
+#include <cmath>
+
+// ===================== Patient =====================
+enum class PatientStatus { Waiting, InTreatment, ReadyForDischarge, Discharged };
+
+inline const char* statusToString(PatientStatus s) {
+    switch (s) {
+        case PatientStatus::Waiting:           return "Waiting";
+        case PatientStatus::InTreatment:       return "In Treatment";
+        case PatientStatus::ReadyForDischarge: return "Ready For Discharge";
+        case PatientStatus::Discharged:        return "Discharged";
+    }
+    return "Unknown";
+}
+
+struct Patient {
+    int           patientID;            // sequential, starts at 200
+    std::string   name;
+    int           severityLevel;        // 1 (lowest) .. 5 (highest)
+    int           treatmentDurationSec; // 5 / 8 / 12 / 16 / 20
+    PatientStatus status;
+    int           roomNumber;           // 0 = none, otherwise 1..10
+
+    Patient(int id, const std::string& n, int level)
+        : patientID(id), name(n), severityLevel(1), treatmentDurationSec(5),
+          status(PatientStatus::Waiting), roomNumber(0) {
+        setSeverity(level);
+    }
+
+    static int durationForLevel(int level) {
+        switch (level) { case 1: return 5; case 2: return 8; case 3: return 12;
+                         case 4: return 16; default: return 20; }
+    }
+    // Internal heap key: Level 5 -> 1 (highest priority) ... Level 1 -> 5
+    static int priorityKeyForLevel(int level) { return 6 - level; }
+
+    void setSeverity(int level) {
+        if (level < 1) level = 1;
+        if (level > 5) level = 5;
+        severityLevel = level;
+        treatmentDurationSec = durationForLevel(level);
+    }
+};
+
+// ===================== String helpers =====================
+inline std::string toLowerStr(const std::string& s) {
+    std::string r = s;
+    for (std::size_t i = 0; i < r.size(); ++i)
+        r[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(r[i])));
+    return r;
+}
+// Case-insensitive partial (substring) match; exact match is a special case.
+inline bool containsIgnoreCase(const std::string& text, const std::string& part) {
+    if (part.empty()) return false;
+    return toLowerStr(text).find(toLowerStr(part)) != std::string::npos;
+}
+
+// ===================== CustomMinHeap (declaration) =====================
+// Priority triage queue. Does NOT own the Patient objects (the arrival list does).
+class CustomMinHeap {
+public:
+    CustomMinHeap();
+    ~CustomMinHeap();
+    CustomMinHeap(const CustomMinHeap&) = delete;
+    CustomMinHeap& operator=(const CustomMinHeap&) = delete;
+
+    void     insert(Patient* patient);                 // O(log n)
+    Patient* extractTop();                             // O(log n), nullptr if empty
+    Patient* peek() const;                             // O(1)
+    bool     escalatePatient(int patientID);           // +1 level (cap 5), heapifyUp
+    bool     removeByID(int patientID);
+    Patient* findByID(int patientID) const;
+    Patient* findByName(const std::string& name) const;
+    Patient** getSortedSnapshot(int& outCount) const;  // caller delete[]s the array
+    bool     isEmpty() const { return size == 0; }
+    int      getSize() const { return size; }
+
+private:
+    Patient** heapArray;
+    int       capacity;
+    int       size;
+
+    static bool hasHigherPriority(const Patient* a, const Patient* b);
+    void heapifyUp(int index);
+    void heapifyDown(int index);
+    void resize();
+    int  indexOfID(int patientID) const;
+};
+
+// ===================== CustomDoublyLinkedList (declaration) =====================
+struct DLLNode {
+    Patient* data;
+    DLLNode* prev;
+    DLLNode* next;
+    explicit DLLNode(Patient* p) : data(p), prev(nullptr), next(nullptr) {}
+};
+
+// Chronological arrival & audit registry. OWNS all Patient objects.
+class CustomDoublyLinkedList {
+public:
+    CustomDoublyLinkedList();
+    ~CustomDoublyLinkedList();
+    CustomDoublyLinkedList(const CustomDoublyLinkedList&) = delete;
+    CustomDoublyLinkedList& operator=(const CustomDoublyLinkedList&) = delete;
+
+    void     append(Patient* patient);                 // O(1)
+    Patient* findByID(int patientID) const;            // O(n)
+    Patient* findByName(const std::string& name) const;// O(n), case-insensitive
+    bool     removeByID(int patientID);                // deletes node AND patient
+    DLLNode* getHead() const { return head; }
+    DLLNode* getTail() const { return tail; }
+    int      getCount() const { return count; }
+    bool     isEmpty() const { return count == 0; }
+
+private:
+    DLLNode* head;
+    DLLNode* tail;
+    int      count;
+};
+
+// ===================== Room (declaration) =====================
+enum class RoomState { Free, Busy, Ready };   // GREEN, RED, YELLOW
+
+// One manual-dispatch ward room. Does not own the patient.
+class Room {
+public:
+    Room();
+    void init(int number) { roomNumber = number; }
+
+    bool assign(Patient* p);          // Free -> Busy (progress 0%)
+    void advance(double seconds);     // real/simulated time; moves in 25% steps
+    bool tickStep();                  // force exactly one 25% step (Busy only)
+    Patient* discharge();             // Ready -> Free, returns the patient
+
+    int       getRoomNumber() const { return roomNumber; }
+    RoomState getState() const { return state; }
+    int       getProgress() const { return progressPercent; }
+    Patient*  getPatient() const { return patient; }
+    bool isFree()  const { return state == RoomState::Free; }
+    bool isBusy()  const { return state == RoomState::Busy; }
+    bool isReady() const { return state == RoomState::Ready; }
+    const char* colorName() const;
+    const char* stateName() const;
+
+private:
+    int       roomNumber;
+    RoomState state;
+    Patient*  patient;
+    double    elapsedSec;
+    int       progressPercent;   // 0,25,50,75,100
+    void      finishIfComplete();
+};
+
+// ===================== HospitalEngine (declaration) =====================
+// Decoupled controller: a GUI binds only to this public API.
+class HospitalEngine {
+public:
+    static const int ROOM_COUNT = 10;
+    static const int FIRST_PATIENT_ID = 200;
+
+    HospitalEngine();
+    HospitalEngine(const HospitalEngine&) = delete;
+    HospitalEngine& operator=(const HospitalEngine&) = delete;
+
+    // --- Intake ---
+    Patient* addPatient(const std::string& name, int level);  // nullptr on invalid input
+    // --- Manual dispatch ---
+    bool assignNextToRoom(int roomNumber);   // GREEN room pulls #1 patient from heap
+    bool dischargeRoom(int roomNumber);      // YELLOW room -> discharge, back to GREEN
+    // --- Time ---
+    void advanceTime(double seconds);        // all busy rooms
+    bool tickRoom(int roomNumber);           // one 25% step on one room
+    // --- Escalation (+1 Lvl) in BOTH structures ---
+    bool escalatePatient(int patientID);
+    // --- Search ---
+    Patient* searchQueueByID(int id) const;
+    Patient* searchQueueByName(const std::string& name) const;
+    Patient* searchLogByID(int id) const;
+    Patient* searchLogByName(const std::string& name) const;
+    // --- Queries for the UI zones ---
+    Patient** getQueueSnapshot(int& count) const;   // caller delete[]s
+    const DLLNode* getLogHead() const { return log.getHead(); }
+    int getLogCount() const { return log.getCount(); }
+    int getWaitingCount() const { return queue.getSize(); }
+    int getOccupiedRooms() const;                   // Busy + Ready
+    const Room* getRoom(int roomNumber) const;      // 1..10, nullptr if invalid
+    int peekNextID() const { return nextPatientID; }
+    const std::string& getStatusMessage() const { return statusMessage; }
+
+private:
+    CustomMinHeap          queue;
+    CustomDoublyLinkedList log;
+    Room                   rooms[ROOM_COUNT];
+    int                    nextPatientID;
+    std::string            statusMessage;
+    Room* roomAt(int n);
+};`;
+
+const CODE_CPP_PART1 = `#include "HospitalEngine.h"
+
+#include <cmath>
+#include <cctype>
+#include <string>
+
+// ===================== CustomMinHeap (implementation) =====================
+CustomMinHeap::CustomMinHeap() : heapArray(nullptr), capacity(16), size(0) {
+    heapArray = new Patient*[capacity];
+    for (int i = 0; i < capacity; ++i) heapArray[i] = nullptr;
+}
+
+CustomMinHeap::~CustomMinHeap() {
+    delete[] heapArray;   // patients are owned elsewhere
+    heapArray = nullptr;
+}
+
+bool CustomMinHeap::hasHigherPriority(const Patient* a, const Patient* b) {
+    if (!a) return false;
+    if (!b) return true;
+    if (a->severityLevel == b->severityLevel)
+        return a->patientID < b->patientID;            // earlier arrival wins
+    return Patient::priorityKeyForLevel(a->severityLevel) <
+           Patient::priorityKeyForLevel(b->severityLevel);
+}
+
+void CustomMinHeap::resize() {
+    int newCap = capacity * 2;
+    Patient** bigger = new Patient*[newCap];
+    for (int i = 0; i < newCap; ++i) bigger[i] = (i < size) ? heapArray[i] : nullptr;
+    delete[] heapArray;
+    heapArray = bigger;
+    capacity = newCap;
+}
+
+void CustomMinHeap::heapifyUp(int index) {
+    while (index > 0) {
+        int parent = (index - 1) / 2;
+        if (hasHigherPriority(heapArray[index], heapArray[parent])) {
+            Patient* t = heapArray[index];
+            heapArray[index] = heapArray[parent];
+            heapArray[parent] = t;
+            index = parent;
+        } else break;
+    }
+}
+
+void CustomMinHeap::heapifyDown(int index) {
+    while (true) {
+        int l = 2 * index + 1, r = 2 * index + 2, best = index;
+        if (l < size && hasHigherPriority(heapArray[l], heapArray[best])) best = l;
+        if (r < size && hasHigherPriority(heapArray[r], heapArray[best])) best = r;
+        if (best == index) break;
+        Patient* t = heapArray[index];
+        heapArray[index] = heapArray[best];
+        heapArray[best] = t;
+        index = best;
+    }
+}
+
+void CustomMinHeap::insert(Patient* patient) {
+    if (!patient) return;
+    if (size == capacity) resize();
+    heapArray[size++] = patient;
+    heapifyUp(size - 1);
+}
+
+Patient* CustomMinHeap::extractTop() {
+    if (size == 0) return nullptr;
+    Patient* top = heapArray[0];
+    heapArray[0] = heapArray[size - 1];
+    heapArray[size - 1] = nullptr;
+    --size;
+    if (size > 0) heapifyDown(0);
+    return top;
+}
+
+Patient* CustomMinHeap::peek() const { return size == 0 ? nullptr : heapArray[0]; }
+
+int CustomMinHeap::indexOfID(int patientID) const {
+    for (int i = 0; i < size; ++i)
+        if (heapArray[i] && heapArray[i]->patientID == patientID) return i;
+    return -1;
+}
+
+bool CustomMinHeap::escalatePatient(int patientID) {
+    int idx = indexOfID(patientID);
+    if (idx < 0) return false;
+    Patient* p = heapArray[idx];
+    p->setSeverity(p->severityLevel + 1);   // capped at 5, updates duration
+    heapifyUp(idx);
+    return true;
+}
+
+bool CustomMinHeap::removeByID(int patientID) {
+    int idx = indexOfID(patientID);
+    if (idx < 0) return false;
+    heapArray[idx] = heapArray[size - 1];
+    heapArray[size - 1] = nullptr;
+    --size;
+    if (idx < size) { heapifyUp(idx); heapifyDown(idx); }
+    return true;
+}
+
+Patient* CustomMinHeap::findByID(int patientID) const {
+    int idx = indexOfID(patientID);
+    return idx < 0 ? nullptr : heapArray[idx];
+}
+
+Patient* CustomMinHeap::findByName(const std::string& name) const {
+    if (name.empty()) return nullptr;
+    // exact match first, then partial; ties resolved by earliest arrival
+    Patient* best = nullptr;
+    for (int i = 0; i < size; ++i) {
+        if (toLowerStr(heapArray[i]->name) == toLowerStr(name)) {
+            if (!best || heapArray[i]->patientID < best->patientID) best = heapArray[i];
+        }
+    }
+    if (best) return best;
+    for (int i = 0; i < size; ++i) {
+        if (containsIgnoreCase(heapArray[i]->name, name)) {
+            if (!best || heapArray[i]->patientID < best->patientID) best = heapArray[i];
+        }
+    }
+    return best;
+}
+
+Patient** CustomMinHeap::getSortedSnapshot(int& outCount) const {
+    outCount = 0;
+    if (size == 0) return nullptr;
+    CustomMinHeap temp;                       // clone of pointers only
+    for (int i = 0; i < size; ++i) temp.insert(heapArray[i]);
+    Patient** sorted = new Patient*[size];
+    while (!temp.isEmpty()) sorted[outCount++] = temp.extractTop();
+    return sorted;
+}
+
+// ===================== CustomDoublyLinkedList (implementation) =====================
+CustomDoublyLinkedList::CustomDoublyLinkedList() : head(nullptr), tail(nullptr), count(0) {}
+
+CustomDoublyLinkedList::~CustomDoublyLinkedList() {
+    DLLNode* cur = head;
+    while (cur) {
+        DLLNode* nxt = cur->next;
+        delete cur->data;
+        delete cur;
+        cur = nxt;
+    }
+    head = tail = nullptr;
+    count = 0;
+}
+
+void CustomDoublyLinkedList::append(Patient* patient) {
+    if (!patient) return;
+    DLLNode* node = new DLLNode(patient);
+    if (!tail) { head = tail = node; }
+    else { node->prev = tail; tail->next = node; tail = node; }
+    ++count;
+}
+
+Patient* CustomDoublyLinkedList::findByID(int patientID) const {
+    for (DLLNode* c = head; c; c = c->next)
+        if (c->data->patientID == patientID) return c->data;
+    return nullptr;
+}
+
+Patient* CustomDoublyLinkedList::findByName(const std::string& name) const {
+    if (name.empty()) return nullptr;
+    for (DLLNode* c = head; c; c = c->next)          // exact first
+        if (toLowerStr(c->data->name) == toLowerStr(name)) return c->data;
+    for (DLLNode* c = head; c; c = c->next)          // then partial
+        if (containsIgnoreCase(c->data->name, name)) return c->data;
+    return nullptr;
+}
+
+bool CustomDoublyLinkedList::removeByID(int patientID) {
+    for (DLLNode* c = head; c; c = c->next) {
+        if (c->data->patientID == patientID) {
+            if (c->prev) c->prev->next = c->next; else head = c->next;
+            if (c->next) c->next->prev = c->prev; else tail = c->prev;
+            delete c->data;
+            delete c;
+            --count;
+            return true;
+        }
+    }
+    return false;
+}`;
+
+const CODE_CPP_PART2 = `// ===================== Room (implementation) =====================
+Room::Room() : roomNumber(0), state(RoomState::Free), patient(nullptr),
+               elapsedSec(0.0), progressPercent(0) {}
+
+bool Room::assign(Patient* p) {
+    if (!p || state != RoomState::Free) return false;
+    patient = p;
+    state = RoomState::Busy;
+    elapsedSec = 0.0;
+    progressPercent = 0;
+    p->status = PatientStatus::InTreatment;
+    p->roomNumber = roomNumber;
+    return true;
+}
+
+void Room::finishIfComplete() {
+    if (progressPercent >= 100) {
+        progressPercent = 100;
+        state = RoomState::Ready;
+        if (patient) patient->status = PatientStatus::ReadyForDischarge;
+    }
+}
+
+void Room::advance(double seconds) {
+    if (state != RoomState::Busy || !patient || seconds <= 0.0) return;
+    elapsedSec += seconds;
+    double interval = patient->treatmentDurationSec / 4.0;   // per 25% tick
+    int steps = static_cast<int>(std::floor(elapsedSec / interval + 1e-9));
+    if (steps > 4) steps = 4;
+    progressPercent = steps * 25;
+    finishIfComplete();
+}
+
+bool Room::tickStep() {
+    if (state != RoomState::Busy || !patient) return false;
+    double interval = patient->treatmentDurationSec / 4.0;
+    progressPercent += 25;
+    elapsedSec = (progressPercent / 25) * interval;
+    finishIfComplete();
+    return true;
+}
+
+Patient* Room::discharge() {
+    if (state != RoomState::Ready) return nullptr;
+    Patient* p = patient;
+    p->status = PatientStatus::Discharged;
+    p->roomNumber = 0;
+    patient = nullptr;
+    state = RoomState::Free;
+    elapsedSec = 0.0;
+    progressPercent = 0;
+    return p;
+}
+
+const char* Room::colorName() const {
+    switch (state) { case RoomState::Free: return "GREEN";
+                     case RoomState::Busy: return "RED"; default: return "YELLOW"; }
+}
+const char* Room::stateName() const {
+    switch (state) { case RoomState::Free: return "FREE";
+                     case RoomState::Busy: return "BUSY"; default: return "READY"; }
+}
+
+// ===================== HospitalEngine (implementation) =====================
+HospitalEngine::HospitalEngine() : nextPatientID(FIRST_PATIENT_ID), statusMessage("Ready") {
+    for (int i = 0; i < ROOM_COUNT; ++i) rooms[i].init(i + 1);
+}
+
+Room* HospitalEngine::roomAt(int n) {
+    return (n >= 1 && n <= ROOM_COUNT) ? &rooms[n - 1] : nullptr;
+}
+const Room* HospitalEngine::getRoom(int n) const {
+    return (n >= 1 && n <= ROOM_COUNT) ? &rooms[n - 1] : nullptr;
+}
+
+Patient* HospitalEngine::addPatient(const std::string& name, int level) {
+    if (name.empty()) { statusMessage = "Error: patient name is empty."; return nullptr; }
+    if (level < 1 || level > 5) { statusMessage = "Error: level must be 1-5."; return nullptr; }
+    Patient* p = new Patient(nextPatientID++, name, level);
+    log.append(p);      // log owns it
+    queue.insert(p);    // queue only references it
+    statusMessage = "Added patient ID " + std::to_string(p->patientID) + " (" + name +
+                    ", Lvl " + std::to_string(level) + ").";
+    return p;
+}
+
+bool HospitalEngine::assignNextToRoom(int roomNumber) {
+    Room* r = roomAt(roomNumber);
+    if (!r) { statusMessage = "Error: invalid room number."; return false; }
+    if (!r->isFree()) { statusMessage = "Error: room #" + std::to_string(roomNumber) + " is not free."; return false; }
+    if (queue.isEmpty()) { statusMessage = "Error: no patients waiting."; return false; }
+    Patient* p = queue.extractTop();
+    r->assign(p);
+    statusMessage = "Assigned Patient ID " + std::to_string(p->patientID) + " (" + p->name +
+                    ", Lvl " + std::to_string(p->severityLevel) + ") to Room #" +
+                    std::to_string(roomNumber) + ".";
+    return true;
+}
+
+bool HospitalEngine::dischargeRoom(int roomNumber) {
+    Room* r = roomAt(roomNumber);
+    if (!r) { statusMessage = "Error: invalid room number."; return false; }
+    if (!r->isReady()) { statusMessage = "Error: room #" + std::to_string(roomNumber) + " is not ready for discharge."; return false; }
+    Patient* p = r->discharge();
+    statusMessage = "Discharged Patient ID " + std::to_string(p->patientID) + " (" + p->name +
+                    ") from Room #" + std::to_string(roomNumber) + ".";
+    return true;
+}
+
+void HospitalEngine::advanceTime(double seconds) {
+    for (int i = 0; i < ROOM_COUNT; ++i) rooms[i].advance(seconds);
+}
+
+bool HospitalEngine::tickRoom(int roomNumber) {
+    Room* r = roomAt(roomNumber);
+    return r ? r->tickStep() : false;
+}
+
+bool HospitalEngine::escalatePatient(int patientID) {
+    Patient* p = log.findByID(patientID);
+    if (!p) { statusMessage = "Error: patient not found."; return false; }
+    if (p->status != PatientStatus::Waiting) { statusMessage = "Error: only waiting patients can be escalated."; return false; }
+    if (p->severityLevel >= 5) { statusMessage = "Error: patient already at Level 5."; return false; }
+    // Heap and list share the same Patient object, so one update is seen by both;
+    // the heap call also restores heap order immediately.
+    if (!queue.escalatePatient(patientID)) { statusMessage = "Error: patient not in queue."; return false; }
+    statusMessage = "Escalated Patient ID " + std::to_string(patientID) + " to Lvl " +
+                    std::to_string(p->severityLevel) + ".";
+    return true;
+}
+
+Patient* HospitalEngine::searchQueueByID(int id) const { return queue.findByID(id); }
+Patient* HospitalEngine::searchQueueByName(const std::string& n) const { return queue.findByName(n); }
+Patient* HospitalEngine::searchLogByID(int id) const { return log.findByID(id); }
+Patient* HospitalEngine::searchLogByName(const std::string& n) const { return log.findByName(n); }
+Patient** HospitalEngine::getQueueSnapshot(int& count) const { return queue.getSortedSnapshot(count); }
+
+int HospitalEngine::getOccupiedRooms() const {
+    int n = 0;
+    for (int i = 0; i < ROOM_COUNT; ++i) if (!rooms[i].isFree()) ++n;
+    return n;
+}`;
+
+/* ============================================================================
+   2. C++17 SYNTAX HIGHLIGHTER & LINE NUMBER RENDERER
+============================================================================ */
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function highlightCppLine(rawLine) {
+  let inStr = false;
+  let commentIdx = -1;
+  for (let i = 0; i < rawLine.length; i++) {
+    if (rawLine[i] === '"' && (i === 0 || rawLine[i - 1] !== '\\')) {
+      inStr = !inStr;
+    } else if (!inStr && rawLine[i] === '/' && rawLine[i + 1] === '/') {
+      commentIdx = i;
+      break;
+    }
+  }
+
+  let codePart = commentIdx >= 0 ? rawLine.slice(0, commentIdx) : rawLine;
+  let commentPart = commentIdx >= 0 ? rawLine.slice(commentIdx) : '';
+
+  let html = escapeHtml(codePart);
+
+  if (/^\s*#/.test(codePart)) {
+    html = `<span class="tok-pp">${html}</span>`;
+  } else {
+    html = html.replace(/(&quot;.*?&quot;|".*?")/g, '<span class="tok-str">$1</span>');
+    html = html.replace(/\b(class|struct|enum|public|private|const|static|inline|explicit|void|int|double|bool|char|return|if|else|while|for|switch|case|default|break|new|delete|nullptr|true|false)\b/g,
+      '<span class="tok-kw">$1</span>');
+    html = html.replace(/\b(Patient|PatientStatus|CustomMinHeap|CustomDoublyLinkedList|DLLNode|Room|RoomState|HospitalEngine|std|string|size_t)\b/g,
+      '<span class="tok-type">$1</span>');
+    html = html.replace(/\b(\d+(\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
+  }
+
+  if (commentPart) {
+    html += `<span class="tok-com">${escapeHtml(commentPart)}</span>`;
+  }
+  return html || ' ';
+}
+
+function renderCodeBox(containerId, sourceText, startLineNum = 1) {
+  const container = document.getElementById(containerId);
+  const lines = sourceText.split('\n');
+  let out = '';
+  lines.forEach((line, idx) => {
+    const ln = startLineNum + idx;
+    out += `<div class="code-line" data-line="${ln}"><span class="line-num">${ln}</span><span class="line-code">${highlightCppLine(line)}</span></div>`;
+  });
+  container.innerHTML = out;
+}
+
+function jumpCodeLine(containerId, lineNumber) {
+  const box = document.getElementById(containerId);
+  const target = box.querySelector(`[data-line="${lineNumber}"]`);
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.style.backgroundColor = 'rgba(56, 189, 248, 0.25)';
+    setTimeout(() => { target.style.backgroundColor = ''; }, 900);
+  }
+}
+
+function copyRawCode(which, btnEl) {
+  let text = '';
+  if (which === 'header') text = CODE_HEADER;
+  else if (which === 'cpp1') text = CODE_CPP_PART1;
+  else text = CODE_CPP_PART1 + '\n\n' + CODE_CPP_PART2;
+
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  document.body.removeChild(ta);
+
+  const orig = btnEl.textContent;
+  btnEl.textContent = '✓ Copied!';
+  setTimeout(() => { btnEl.textContent = orig; }, 1400);
+}
+
+/* ============================================================================
+   3. SLIDE NAVIGATION, PROGRESS BAR & FULLSCREEN
+============================================================================ */
+let currentSlide = 0;
+const slides = Array.from(document.querySelectorAll('.slide'));
+const shortNames = [
+  '01. Big Picture',
+  '02. Problem & Trick',
+  '03. The 6 Files',
+  '04. VIP Line (Heap)',
+  '05. Master Log (DLL)',
+  '06. 10-Room Ward',
+  '07. Speed Cheat Sheet',
+  '08. HospitalEngine.h',
+  '09. Heap & DLL (.cpp)',
+  '10. Room & Engine (.cpp)'
+];
+
+function initNavPills() {
+  const dock = document.getElementById('slideNavPills');
+  dock.innerHTML = slides.map((_, idx) => `
+    <button onclick="goToSlide(${idx})" id="navPill-${idx}"
+      class="px-2.5 py-1 rounded-md font-mono text-[11px] font-semibold transition cursor-pointer whitespace-nowrap border">
+      ${shortNames[idx]}
+    </button>
+  `).join('');
+}
+
+function goToSlide(idx) {
+  if (idx < 0 || idx >= slides.length) return;
+  slides[currentSlide].classList.remove('active');
+  currentSlide = idx;
+  slides[currentSlide].classList.add('active');
+
+  document.getElementById('slideCounter').textContent =
+    `${String(currentSlide + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+  document.getElementById('topSlideTitle').textContent =
+    slides[currentSlide].getAttribute('data-title');
+  document.getElementById('topProgressBar').style.width =
+    `${((currentSlide + 1) / slides.length) * 100}%`;
+
+  slides.forEach((_, i) => {
+    const pill = document.getElementById(`navPill-${i}`);
+    if (i === currentSlide) {
+      pill.className = 'px-2.5 py-1 rounded-md font-mono text-[11px] font-bold transition cursor-pointer whitespace-nowrap bg-[#0284c7] text-white border-[#38bdf8]';
+    } else {
+      pill.className = 'px-2.5 py-1 rounded-md font-mono text-[11px] font-medium transition cursor-pointer whitespace-nowrap bg-[#0f172a] text-[#94a3b8] border-[#334155] hover:text-white hover:border-[#475569]';
+    }
+  });
+}
+
+function nextSlide() { if (currentSlide < slides.length - 1) goToSlide(currentSlide + 1); }
+function prevSlide() { if (currentSlide > 0) goToSlide(currentSlide - 1); }
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  } else {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+
+document.addEventListener('keydown', (e) => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); nextSlide(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); prevSlide(); }
+  else if (e.key.toLowerCase() === 'f') { toggleFullscreen(); }
+});
+
+/* ============================================================================
+   4. INTERACTIVE VISUALIZER #1: CustomMinHeap
+============================================================================ */
+class JSMinHeap {
+  constructor() {
+    this.arr = [];
+    this.cap = 16;
+  }
+  static priorityKey(lvl) { return 6 - lvl; }
+  static higher(a, b) {
+    if (a.level === b.level) return a.id < b.id;
+    return JSMinHeap.priorityKey(a.level) < JSMinHeap.priorityKey(b.level);
+  }
+  insert(p) {
+    if (this.arr.length === this.cap) this.cap *= 2;
+    this.arr.push(p);
+    this.heapifyUp(this.arr.length - 1);
+  }
+  heapifyUp(idx) {
+    while (idx > 0) {
+      const parent = Math.floor((idx - 1) / 2);
+      if (JSMinHeap.higher(this.arr[idx], this.arr[parent])) {
+        [this.arr[idx], this.arr[parent]] = [this.arr[parent], this.arr[idx]];
+        idx = parent;
+      } else break;
+    }
+  }
+  heapifyDown(idx) {
+    const n = this.arr.length;
+    while (true) {
+      const l = 2 * idx + 1, r = 2 * idx + 2;
+      let best = idx;
+      if (l < n && JSMinHeap.higher(this.arr[l], this.arr[best])) best = l;
+      if (r < n && JSMinHeap.higher(this.arr[r], this.arr[best])) best = r;
+      if (best === idx) break;
+      [this.arr[idx], this.arr[best]] = [this.arr[best], this.arr[idx]];
+      idx = best;
+    }
+  }
+  extractTop() {
+    if (this.arr.length === 0) return null;
+    const top = this.arr[0];
+    const last = this.arr.pop();
+    if (this.arr.length > 0) {
+      this.arr[0] = last;
+      this.heapifyDown(0);
+    }
+    return top;
+  }
+  escalate(id) {
+    const idx = this.arr.findIndex(p => p.id === id);
+    if (idx < 0 || this.arr[idx].level >= 5) return false;
+    this.arr[idx].level += 1;
+    this.heapifyUp(idx);
+    return true;
+  }
+}
+
+let heapSim = new JSMinHeap();
+let heapNextId = 200;
+let heapSelectedId = 200;
+let heapLastHighlightId = null;
+
+function levelBadgeColor(lvl) {
+  if (lvl === 5) return { bg: '#ef4444', stroke: '#fca5a5', text: '#ffffff' };
+  if (lvl === 4) return { bg: '#f59e0b', stroke: '#fde68a', text: '#451a03' };
+  if (lvl === 3) return { bg: '#0284c7', stroke: '#7dd3fc', text: '#ffffff' };
+  if (lvl === 2) return { bg: '#0d9488', stroke: '#5eead4', text: '#ffffff' };
+  return { bg: '#10b981', stroke: '#a7f3d0', text: '#022c22' };
+}
+
+function heapDemoReset() {
+  heapSim = new JSMinHeap();
+  heapNextId = 200;
+  [
+    { name: 'Adham', level: 1 },
+    { name: 'Sara', level: 4 },
+    { name: 'Omar', level: 4 },
+    { name: 'Zed', level: 5 }
+  ].forEach(item => heapSim.insert({ id: heapNextId++, name: item.name, level: item.level }));
+  heapSelectedId = 200;
+  heapLastHighlightId = null;
+  document.getElementById('heapStatusBanner').textContent =
+    'Loaded 4 sample patients. Zed (Lvl 5, key 1) sits at the top, and Sara (ID 201) beats Omar (ID 202) because she arrived first!';
+  renderHeapVisualizer();
+}
+
+function heapDemoInsert() {
+  const input = document.getElementById('heapNameInput');
+  const lvl = parseInt(document.getElementById('heapLevelSelect').value, 10);
+  const rawName = input.value.trim() || `Patient_${heapNextId}`;
+  const p = { id: heapNextId++, name: rawName, level: lvl };
+  heapSim.insert(p);
+  heapSelectedId = p.id;
+  heapLastHighlightId = p.id;
+  input.value = '';
+  document.getElementById('heapStatusBanner').textContent =
+    `Inserted ID ${p.id} (${p.name}, Lvl ${p.level}, key ${6 - p.level}) and bubbled them into position!`;
+  renderHeapVisualizer();
+}
+
+function heapDemoExtract() {
+  const top = heapSim.extractTop();
+  if (!top) {
+    document.getElementById('heapStatusBanner').textContent = 'Queue is empty—nobody left to pull!';
+    return;
+  }
+  heapLastHighlightId = heapSim.arr.length ? heapSim.arr[0].id : null;
+  document.getElementById('heapStatusBanner').textContent =
+    `Pulled #1: ID ${top.id} (${top.name}, Lvl ${top.level}) into a room, then re-balanced the tree!`;
+  renderHeapVisualizer();
+}
+
+function heapDemoEscalateSelected() {
+  if (!heapSelectedId) return;
+  const target = heapSim.arr.find(p => p.id === heapSelectedId);
+  if (!target) {
+    document.getElementById('heapStatusBanner').textContent = 'Click a circle in the tree first to select someone.';
+    return;
+  }
+  if (target.level >= 5) {
+    document.getElementById('heapStatusBanner').textContent = `${target.name} (ID ${target.id}) is already at max Level 5!`;
+    return;
+  }
+  heapSim.escalate(target.id);
+  heapLastHighlightId = target.id;
+  document.getElementById('heapStatusBanner').textContent =
+    `Bumped ${target.name} (ID ${target.id}) to Lvl ${target.level} (key ${6 - target.level}) and bubbled them up!`;
+  renderHeapVisualizer();
+}
+
+function selectHeapNode(id) {
+  heapSelectedId = id;
+  renderHeapVisualizer();
+}
+
+function renderHeapVisualizer() {
+  const svg = document.getElementById('heapTreeSvg');
+  const arr = heapSim.arr;
+  document.getElementById('heapCapLabel').textContent = `size: ${arr.length} / cap: ${heapSim.cap}`;
+
+  const coords = [];
+  const levelY = [34, 96, 158, 200];
+  for (let i = 0; i < Math.min(arr.length, 15); i++) {
+    const depth = Math.floor(Math.log2(i + 1));
+    const levelStart = Math.pow(2, depth) - 1;
+    const posInLevel = i - levelStart;
+    const nodesInLevel = Math.pow(2, depth);
+    const x = ((posInLevel + 0.5) / nodesInLevel) * 620;
+    const y = levelY[depth];
+    coords.push({ x, y });
+  }
+
+  let svgHtml = '';
+  for (let i = 1; i < coords.length; i++) {
+    const pIdx = Math.floor((i - 1) / 2);
+    svgHtml += `<line x1="${coords[pIdx].x}" y1="${coords[pIdx].y}" x2="${coords[i].x}" y2="${coords[i].y}" stroke="#334155" stroke-width="2" />`;
+  }
+  for (let i = 0; i < coords.length; i++) {
+    const p = arr[i];
+    const col = levelBadgeColor(p.level);
+    const isSelected = p.id === heapSelectedId;
+    const flashClass = p.id === heapLastHighlightId ? 'swap-flash' : '';
+    svgHtml += `
+      <g onclick="selectHeapNode(${p.id})" class="cursor-pointer ${flashClass}">
+        <circle cx="${coords[i].x}" cy="${coords[i].y}" r="21" fill="${col.bg}"
+          stroke="${isSelected ? '#38bdf8' : col.stroke}" stroke-width="${isSelected ? 4 : 2}" />
+        <text x="${coords[i].x}" y="${coords[i].y - 3}" text-anchor="middle" fill="${col.text}"
+          font-family="JetBrains Mono" font-size="9.5" font-weight="700">ID ${p.id}</text>
+        <text x="${coords[i].x}" y="${coords[i].y + 9}" text-anchor="middle" fill="${col.text}"
+          font-family="JetBrains Mono" font-size="8.5" font-weight="600">L${p.level} (k:${6 - p.level})</text>
+        <text x="${coords[i].x}" y="${coords[i].y + 31}" text-anchor="middle" fill="#cbd5e1"
+          font-family="Inter" font-size="9.5" font-weight="700">[${i}] ${p.name}</text>
+      </g>
+    `;
+  }
+  if (arr.length === 0) {
+    svgHtml = `<text x="310" y="110" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono" font-size="13">Heap Empty (size == 0)</text>`;
+  }
+  svg.innerHTML = svgHtml;
+
+  const slotsBox = document.getElementById('heapArraySlots');
+  const displaySlots = Math.max(8, arr.length);
+  let slotsHtml = '';
+  for (let i = 0; i < displaySlots; i++) {
+    if (i < arr.length) {
+      const p = arr[i];
+      const sel = p.id === heapSelectedId ? 'border-[#38bdf8] bg-[#0f3b53]/50' : 'border-[#334155] bg-[#0f172a]';
+      slotsHtml += `
+        <div onclick="selectHeapNode(${p.id})" class="p-1.5 rounded-lg border ${sel} cursor-pointer font-mono text-[10px]">
+          <div class="text-[#64748b]">[${i}]</div>
+          <div class="font-bold text-white truncate">${p.name}</div>
+          <div class="text-[#38bdf8]">ID ${p.id} • L${p.level}</div>
+        </div>
+      `;
+    } else {
+      slotsHtml += `
+        <div class="p-1.5 rounded-lg border border-[#334155]/40 bg-[#0f172a]/40 font-mono text-[10px] text-[#475569]">
+          <div>[${i}]</div>
+          <div>empty</div>
+        </div>
+      `;
+    }
+  }
+  slotsBox.innerHTML = slotsHtml;
+}
+
+/* ============================================================================
+   5. INTERACTIVE VISUALIZER #2: CustomDoublyLinkedList
+============================================================================ */
+let dllNodes = [];
+let dllNextId = 200;
+let dllSelectedId = 200;
+
+function dllDemoReset() {
+  dllNextId = 200;
+  dllNodes = [
+    { id: dllNextId++, name: 'Adham', level: 1, status: 'Waiting' },
+    { id: dllNextId++, name: 'Sara', level: 4, status: 'In Treatment' },
+    { id: dllNextId++, name: 'Omar', level: 4, status: 'Waiting' },
+    { id: dllNextId++, name: 'Zed', level: 5, status: 'Discharged' }
+  ];
+  dllSelectedId = 200;
+  document.getElementById('dllStatusBanner').textContent =
+    'Master receipt book loaded (IDs 200 → 203). Notice Sara and Zed stay in the log forever even after leaving the waiting queue.';
+  renderDllVisualizer();
+}
+
+function dllDemoAppend() {
+  const input = document.getElementById('dllNameInput');
+  const lvl = parseInt(document.getElementById('dllLevelSelect').value, 10);
+  const name = input.value.trim() || `Patient_${dllNextId}`;
+  const node = { id: dllNextId++, name, level: lvl, status: 'Waiting' };
+  dllNodes.push(node);
+  dllSelectedId = node.id;
+  input.value = '';
+  document.getElementById('dllStatusBanner').textContent =
+    `Snapped ID ${node.id} (${node.name}) straight onto TAIL in 1 instant step!`;
+  renderDllVisualizer();
+}
+
+function dllDemoSearch() {
+  const q = document.getElementById('dllSearchInput').value.trim();
+  if (!q) return;
+  let found = null;
+  if (/^\d+$/.test(q)) {
+    const id = parseInt(q, 10);
+    found = dllNodes.find(n => n.id === id);
+  } else {
+    const low = q.toLowerCase();
+    found = dllNodes.find(n => n.name.toLowerCase() === low) ||
+            dllNodes.find(n => n.name.toLowerCase().includes(low));
+  }
+  if (found) {
+    dllSelectedId = found.id;
+    document.getElementById('dllStatusBanner').textContent =
+      `Found: ID ${found.id} | ${found.name} | Lvl ${found.level} | ${found.status}`;
+  } else {
+    document.getElementById('dllStatusBanner').textContent = `Not found in log for "${q}".`;
+  }
+  renderDllVisualizer();
+}
+
+function dllDemoEscalateSelected() {
+  const node = dllNodes.find(n => n.id === dllSelectedId);
+  if (!node) return;
+  if (node.status !== 'Waiting') {
+    document.getElementById('dllStatusBanner').textContent =
+      `Can only escalate Waiting patients (${node.name} is ${node.status}).`;
+    return;
+  }
+  if (node.level >= 5) {
+    document.getElementById('dllStatusBanner').textContent = `ID ${node.id} is already at max Level 5.`;
+    return;
+  }
+  node.level += 1;
+  document.getElementById('dllStatusBanner').textContent =
+    `Updated ID ${node.id} (${node.name}) to Lvl ${node.level} in-place—arrival order stays unchanged while the VIP line re-sorts!`;
+  renderDllVisualizer();
+}
+
+function dllDemoRemoveSelected() {
+  const idx = dllNodes.findIndex(n => n.id === dllSelectedId);
+  if (idx < 0) return;
+  const removed = dllNodes[idx];
+  dllNodes.splice(idx, 1);
+  dllSelectedId = dllNodes.length ? dllNodes[Math.min(idx, dllNodes.length - 1)].id : null;
+  document.getElementById('dllStatusBanner').textContent =
+    `Unlinked ID ${removed.id} (${removed.name}) by connecting its prev and next neighbors, then freed its memory!`;
+  renderDllVisualizer();
+}
+
+function selectDllNode(id) {
+  dllSelectedId = id;
+  renderDllVisualizer();
+}
+
+function renderDllVisualizer() {
+  const box = document.getElementById('dllChainContainer');
+  document.getElementById('dllCountBadge').textContent = `count: ${dllNodes.length}`;
+
+  if (dllNodes.length === 0) {
+    box.innerHTML = `<div class="mx-auto font-mono text-xs text-[#64748b]">HEAD = nullptr | TAIL = nullptr (Empty List)</div>`;
+    return;
+  }
+
+  let html = `<div class="px-2.5 py-1.5 rounded-lg bg-[#38bdf8]/20 border border-[#38bdf8] font-mono text-xs font-extrabold text-[#38bdf8] shrink-0">HEAD</div>`;
+  dllNodes.forEach((n, idx) => {
+    const isSel = n.id === dllSelectedId;
+    const statusCol = n.status === 'Waiting' ? 'text-[#38bdf8]' :
+                      n.status === 'In Treatment' ? 'text-[#f87171]' : 'text-[#10b981]';
+    html += `<div class="font-mono text-sm font-bold text-[#64748b] shrink-0">${idx === 0 ? '──▶' : '⇄'}</div>`;
+    html += `
+      <div onclick="selectDllNode(${n.id})"
+        class="p-3 rounded-xl border-2 ${isSel ? 'border-[#38bdf8] bg-[#1e293b]' : 'border-[#334155] bg-[#1e293b]/70'} cursor-pointer shrink-0 w-48 transition">
+        <div class="flex items-center justify-between font-mono text-[10px] text-[#94a3b8] border-b border-[#334155] pb-1 mb-1.5">
+          <span>prev: ${idx === 0 ? 'null' : dllNodes[idx - 1].id}</span>
+          <span>next: ${idx === dllNodes.length - 1 ? 'null' : dllNodes[idx + 1].id}</span>
+        </div>
+        <div class="font-mono text-xs font-bold text-white">ID ${n.id} • ${n.name}</div>
+        <div class="font-mono text-[11px] text-[#fbbf24] mt-0.5">Lvl ${n.level} (${[0,5,8,12,16,20][n.level]}s)</div>
+        <div class="font-mono text-[11px] font-semibold ${statusCol} mt-0.5">${n.status}</div>
+      </div>
+    `;
+  });
+  html += `<div class="font-mono text-sm font-bold text-[#64748b] shrink-0">◀──</div>`;
+  html += `<div class="px-2.5 py-1.5 rounded-lg bg-[#10b981]/20 border border-[#10b981] font-mono text-xs font-extrabold text-[#34d399] shrink-0">TAIL</div>`;
+  box.innerHTML = html;
+}
+
+/* ============================================================================
+   6. INTERACTIVE VISUALIZER #3: WARD ROOM STATE MACHINE
+============================================================================ */
+let wardRooms = [];
+let wardQueue = [];
+let wardTimerHandle = null;
+
+function wardResetSandbox() {
+  if (wardTimerHandle) {
+    clearInterval(wardTimerHandle);
+    wardTimerHandle = null;
+    document.getElementById('wardTimerToggle').textContent = '▶ Auto-Run Timer (250ms)';
+  }
+  wardQueue = [
+    { id: 204, name: 'Nour', level: 5, duration: 20 },
+    { id: 205, name: 'Tariq', level: 3, duration: 12 },
+    { id: 206, name: 'Mona', level: 2, duration: 8 },
+    { id: 207, name: 'Kareem', level: 1, duration: 5 }
+  ];
+  wardRooms = [
+    { num: 1, state: 'Free', patient: null, elapsed: 0, progress: 0 },
+    { num: 2, state: 'Busy', patient: { id: 201, name: 'Sara', level: 4, duration: 16 }, elapsed: 8, progress: 50 },
+    { num: 3, state: 'Ready', patient: { id: 200, name: 'Adham', level: 1, duration: 5 }, elapsed: 5, progress: 100 },
+    { num: 4, state: 'Free', patient: null, elapsed: 0, progress: 0 },
+    { num: 5, state: 'Free', patient: null, elapsed: 0, progress: 0 }
+  ];
+  document.getElementById('wardStatusBanner').textContent =
+    'Click "Assign Next" on any Green room to pull #1 (Nour, Lvl 5), or click "+25% Tick" / "Auto-Run Timer" to watch rooms finish.';
+  renderWardVisualizer();
+}
+
+function wardAssignRoom(roomNum) {
+  const r = wardRooms.find(x => x.num === roomNum);
+  if (!r || r.state !== 'Free') return;
+  if (wardQueue.length === 0) {
+    document.getElementById('wardStatusBanner').textContent = 'Queue is empty—no patients waiting!';
+    return;
+  }
+  wardQueue.sort((a, b) => (b.level - a.level) || (a.id - b.id));
+  const p = wardQueue.shift();
+  r.patient = p;
+  r.state = 'Busy';
+  r.elapsed = 0;
+  r.progress = 0;
+  document.getElementById('wardStatusBanner').textContent =
+    `Assigned ID ${p.id} (${p.name}, Lvl ${p.level}, ${p.duration}s) to Room #${roomNum} → RED (Treating).`;
+  renderWardVisualizer();
+}
+
+function wardTickRoom(roomNum) {
+  const r = wardRooms.find(x => x.num === roomNum);
+  if (!r || r.state !== 'Busy' || !r.patient) return;
+  const interval = r.patient.duration / 4.0;
+  r.progress = Math.min(100, r.progress + 25);
+  r.elapsed = (r.progress / 25) * interval;
+  if (r.progress >= 100) {
+    r.state = 'Ready';
+    document.getElementById('wardStatusBanner').textContent =
+      `Room #${roomNum} hit 100% → YELLOW (Ready)! Click Discharge to free the room.`;
+  } else {
+    document.getElementById('wardStatusBanner').textContent =
+      `Room #${roomNum} stepped to ${r.progress}% (${r.elapsed.toFixed(2)}s / ${r.patient.duration}s).`;
+  }
+  renderWardVisualizer();
+}
+
+function wardDischargeRoom(roomNum) {
+  const r = wardRooms.find(x => x.num === roomNum);
+  if (!r || r.state !== 'Ready') return;
+  const p = r.patient;
+  r.patient = null;
+  r.state = 'Free';
+  r.elapsed = 0;
+  r.progress = 0;
+  document.getElementById('wardStatusBanner').textContent =
+    `Discharged ID ${p.id} (${p.name}) from Room #${roomNum} → GREEN (Free)!`;
+  renderWardVisualizer();
+}
+
+function toggleWardAutoTimer() {
+  const btn = document.getElementById('wardTimerToggle');
+  if (wardTimerHandle) {
+    clearInterval(wardTimerHandle);
+    wardTimerHandle = null;
+    btn.textContent = '▶ Auto-Run Timer (250ms)';
+    return;
+  }
+  btn.textContent = '⏸ Pause Timer';
+  wardTimerHandle = setInterval(() => {
+    let anyBusy = false;
+    wardRooms.forEach(r => {
+      if (r.state === 'Busy' && r.patient) {
+        anyBusy = true;
+        r.elapsed += 0.25;
+        const interval = r.patient.duration / 4.0;
+        const steps = Math.min(4, Math.floor(r.elapsed / interval + 1e-9));
+        r.progress = steps * 25;
+        if (r.progress >= 100) r.state = 'Ready';
+      }
+    });
+    if (anyBusy) renderWardVisualizer();
+  }, 250);
+}
+
+function renderWardVisualizer() {
+  const qBox = document.getElementById('wardQueueBadges');
+  qBox.innerHTML = wardQueue.length
+    ? wardQueue.map((p, i) => `
+        <div class="px-2.5 py-1.5 rounded-lg bg-[#0f172a] border ${i === 0 ? 'border-[#38bdf8]' : 'border-[#334155]'} font-mono text-xs flex items-center justify-between">
+          <span class="text-white font-bold">#${i + 1} ${p.name}</span>
+          <span class="text-[#fbbf24]">Lvl ${p.level}</span>
+        </div>
+      `).join('')
+    : '<span class="font-mono text-xs text-[#64748b]">Queue Empty</span>';
+
+  const grid = document.getElementById('wardCardsGrid');
+  grid.innerHTML = wardRooms.map(r => {
+    const headerText = r.patient
+      ? `ROOM #${r.num} • ID ${r.patient.id} (L${r.patient.level})`
+      : `ROOM #${r.num} • AVAILABLE`;
+
+    let badgeStyle = 'background:#10b981;color:#022c22;';
+    let stateLabel = 'FREE';
+    let btnHtml = `<button onclick="wardAssignRoom(${r.num})" class="w-full py-1.5 rounded-lg bg-[#047857] hover:bg-[#059669] border border-[#34d399] font-mono text-xs font-bold text-white cursor-pointer">Assign Next</button>`;
+
+    if (r.state === 'Busy') {
+      badgeStyle = 'background:#ef4444;color:#ffffff;';
+      stateLabel = 'TREATING';
+      btnHtml = `<button onclick="wardTickRoom(${r.num})" class="w-full py-1.5 rounded-lg bg-[#334155] hover:bg-[#475569] border border-[#64748b] font-mono text-xs font-bold text-white cursor-pointer">+25% Tick</button>`;
+    } else if (r.state === 'Ready') {
+      badgeStyle = 'background:#f59e0b;color:#451a03;';
+      stateLabel = 'READY';
+      btnHtml = `<button onclick="wardDischargeRoom(${r.num})" class="w-full py-1.5 rounded-lg bg-[#b45309] hover:bg-[#d97706] border border-[#fbbf24] font-mono text-xs font-bold text-white cursor-pointer">Discharge</button>`;
+    }
+
+    return `
+      <div class="p-3 rounded-xl bg-[#1e293b] border border-[#334155] flex flex-col gap-2">
+        <div class="font-mono text-[11px] font-bold text-[#94a3b8] truncate">${headerText}</div>
+        <div class="flex items-stretch gap-2 h-24">
+          <div style="${badgeStyle}" class="flex-1 rounded-xl flex flex-col items-center justify-center font-extrabold text-sm tracking-wide">
+            <span>${stateLabel}</span>
+            ${r.patient ? `<span class="text-[11px] font-mono font-semibold mt-0.5 opacity-90">${r.patient.name}</span>` : ''}
+          </div>
+          <div class="w-7 rounded-lg bg-[#0f172a] border border-[#334155] flex flex-col justify-end overflow-hidden relative">
+            <div style="height:${r.progress}%" class="bg-[#10b981] w-full transition-all duration-200"></div>
+            <span class="absolute inset-0 flex items-center justify-center font-mono text-[9px] font-bold text-white drop-shadow">${r.progress}%</span>
+          </div>
+        </div>
+        ${btnHtml}
+      </div>
+    `;
+  }).join('');
+}
+
+/* ============================================================================
+   7. BOOTSTRAP PRESENTATION
+============================================================================ */
+window.addEventListener('DOMContentLoaded', () => {
+  initNavPills();
+  goToSlide(0);
+
+  renderCodeBox('codeHeaderBox', CODE_HEADER, 1);
+  renderCodeBox('codeCppPart1Box', CODE_CPP_PART1, 1);
+  renderCodeBox('codeCppPart2Box', CODE_CPP_PART2, CODE_CPP_PART1.split('\n').length + 2);
+
+  heapDemoReset();
+  dllDemoReset();
+  wardResetSandbox();
+});
+</script>
+</body>
+</html>
